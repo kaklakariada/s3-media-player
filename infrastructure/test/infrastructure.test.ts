@@ -8,7 +8,7 @@ test('Empty Stack', () => {
   const stack = new Infrastructure.InfrastructureStack(app, 'MyTestStack', {
     domain: "domain",
     hostedZoneName: "hostedZone",
-    sslCertificateArn: "sslCert",
+    sslCertificateArn: "arn:aws:acm:us-east-1:000000000000:certificate/test",
     contactEmailAddress: "email",
     mediaBucket: "bucket"
   });
