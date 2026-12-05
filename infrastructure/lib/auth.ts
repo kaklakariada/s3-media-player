@@ -76,7 +76,7 @@ If you have any questions, please contact ${props.contactEmailAddress}`
       preventUserExistenceErrors: "ENABLED",
       supportedIdentityProviders: ["COGNITO"],
       authSessionValidity: 15, // minutes
-      readAttributes: ["preferred_username"],
+      readAttributes: ["preferred_username", "email", "email_verified"],
       writeAttributes: []
     });
 
