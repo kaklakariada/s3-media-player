@@ -44,7 +44,7 @@ cp frontend-config.example.ts src/frontend-config.ts
 npm install
 npx playwright install chromium firefox   # test browsers, needed once per machine
 npm run dev          # Vite dev server at http://localhost:5173
-npm run lint         # ESLint (automatically run by build)
+npm run lint         # ESLint, also rejects deprecated APIs (automatically run by build)
 npm test             # Vitest tests in Chromium and Firefox (single run)
 npm run test:coverage # Chromium only, with coverage
 npm run test:watch   # Vitest in watch mode
