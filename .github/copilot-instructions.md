@@ -10,7 +10,7 @@ Three independent workspaces:
 |--------|---------|
 | `frontend/` | React 17 SPA (Create React App), Material UI v4, AWS Amplify v4, aws-sdk v2 |
 | `infrastructure/` | AWS CDK v2 stack (TypeScript): Cognito, CloudFront, S3 policy grants |
-| `frontend2/` | Vanilla TypeScript SPA (Vite, no UI framework), AWS SDK v3, TypeScript 6 |
+| `frontend2/` | Vanilla TypeScript SPA (Vite, no UI framework), AWS SDK v3, TypeScript 7 (TypeScript 6 API for ESLint) |
 
 ### Frontend layers
 
@@ -59,11 +59,11 @@ npm run dev        # Vite dev server at http://localhost:5173
 npm run lint       # ESLint (run automatically by build)
 npm test           # Vitest unit tests (single run)
 npm run test:watch # Vitest in watch mode
-npm run build      # lint + tsc --noEmit + Vite production build → build/
+npm run build      # lint + typecheck + Vite production build → build/
 npm run preview    # preview the production build locally
 ```
 
-Unit tests live in `src/*.test.ts` and use Vitest. TypeScript strict mode enforced via `tsc --noEmit` in the build step.
+Unit tests live in `src/*.test.ts` and use Vitest. TypeScript strict mode enforced via `npm run typecheck` in the build step.
 
 ### Infrastructure (`cd infrastructure`)
 

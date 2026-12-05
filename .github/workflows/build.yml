@@ -44,31 +44,11 @@ jobs:
         EOF
 
     - name: Install dependencies for infrastructure
-      run: cd infrastructure && npm ci
+      run: cd infrastructure && npm ci --ignore-scripts
     - name: Build infrastructure
       run: cd infrastructure && npm run cdk synth
     - name: Test infrastructure
       run: cd infrastructure && npm run test -- --coverage
-
-    - name: Configure frontend
-      run: |
-        cat > frontend/src/frontend-config.ts << EOF
-        import { FrontendConfig } from "./environment";
-
-        export const CONFIG: FrontendConfig = {
-            region: "eu-west-1",
-            cognitoIdentityPoolId: "eu-west-1:xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
-            cognitoUserPoolId: "eu-west-1_xxxxxxxxx",
-            cognitoUserPoolWebClientId: "xxxxxxxxxxxxxxxxxxxxxxxxxx",
-            mediaBucket: "my-media-bucket"
-        };
-        EOF
-
-    - name: Install frontend dependencies
-      run: cd frontend && npm ci
-
-    - name: Build frontend
-      run: cd frontend && npm run build
 
     - name: Configure frontend2
       run: |
@@ -85,10 +65,16 @@ jobs:
         EOF
 
     - name: Install frontend2 dependencies
-      run: cd frontend2 && npm ci
+      run: cd frontend2 && npm ci --ignore-scripts
 
-    - name: Test frontend2
+    - name: Install test browsers for frontend2
+      run: cd frontend2 && npx playwright install --with-deps chromium firefox
+
+    - name: Test frontend2 in Chromium with coverage
       run: cd frontend2 && npm run test:coverage
+
+    - name: Test frontend2 in Firefox
+      run: cd frontend2 && npm run test:firefox
 
     - name: Build frontend2
       run: cd frontend2 && npm run build

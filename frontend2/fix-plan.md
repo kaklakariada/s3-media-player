@@ -1,0 +1,193 @@
+# frontend2 fix plan
+
+Based on the review of `frontend2` (branch `migrate-to-new-frontend`). Mark each item in the **Decision** column with `fix` or `skip`.
+
+Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are rough estimates.
+
+## Decision overview
+
+| ID | Item | Severity | Effort | Depends on | Suggestion | Decision |
+|----|------|----------|--------|------------|------------|----------|
+| T1 | Test setup in a real browser | Enabler | M | | Fix | |
+| B1 | First login of a new user hangs | High | M | | Fix | |
+| B2 | Presigned URLs expire early | High | M | | Fix | |
+| B3 | Races between track loads | High | M | T1 | Fix | |
+| B4 | Waiting for `canplay` can hang | High | S | B3 | Fix | |
+| B5 | Next/previous depend on visible folder | High | M | B3 | Fix | |
+| B6 | Listing stops at 1000 entries | Medium | S | | Fix | |
+| B7 | Stale listing overwrites newer one | Medium | S | | Fix | |
+| B8 | Listing errors look like empty folders | Medium | S | | Fix | |
+| S1 | Sign-out keeps refresh token valid | Medium | S | | Fix | |
+| S2 | S3 client keeps credentials after sign-out | Low | S | | Fix (cheap) | |
+| S3 | Player state survives sign-out | Low | S | | Fix | |
+| S4 | No CSP or security headers | Medium | M | | Fix | |
+| S5 | Weak password policy | Medium | S | B1 | Fix | |
+| S6 | MFA is off | Medium | L | B1 | Optional | |
+| S7 | CORS allows any origin | Low | S | | Optional | |
+| M1 | Seek bar can freeze | Low | S | | Fix | |
+| M2 | Saved position gets overwritten | Low | S | B3 | Fix | |
+| M3 | Unhandled `play()` rejection | Low | S | B3 | Fix | |
+| M4 | `audio.src = ''` on stop | Low | S | B3 | Fix | |
+| M5 | Blank screen during session restore | Low | S | | Fix | |
+| M6 | Failed login clears username | Low | S | | Fix | |
+| M7 | Non-audio files shown as music | Low | S | | Fix | |
+| M8 | No `Cache-Control` on deploy | Low | S | | Fix | |
+| C1 | Split `app.ts` | Style | M | B5, B8 | Optional | |
+| C2 | File list rebuilt on play/pause | Style | S | | Fix | |
+| C3 | Not usable by keyboard | Medium | S | | Fix | |
+| C4 | Leftover code | Style | S | | Optional | |
+| C5 | Stricter linting | Style | S | | Optional | |
+| C6 | README corrections | Docs | S | | Fix | |
+| T2 | Broader test coverage | Quality | M | T1 | Optional | |
+| T3 | Infrastructure test checks nothing | Quality | S | | Fix if doing S4 or S5 | |
+
+## Order of work
+
+1. **Foundation:** T1
+2. **Login:** B1, M6, M5
+3. **Player:** B3, B4, M2, M3, M4, then B2, then B5
+4. **Browsing:** B6, B7, B8, M7, C2, C3, M1
+5. **Sign-out:** S1, S2, S3
+6. **Deployment and infrastructure:** T3, M8, S4, S5, S7, S6
+7. **Cleanup:** C1, C4, C5, C6, T2
+
+---
+
+## Test setup
+
+### T1: Test setup in a real browser
+- Use Vitest browser mode with Playwright: add `@vitest/browser-playwright` (same version as `vitest`) and `playwright` as dev dependencies. No `happy-dom` or `jsdom`.
+- `vite.config.ts`: enable `test.browser` in headless mode with Chromium and Firefox instances. Run the existing tests there too.
+- Use the real DOM, `localStorage` and `<audio>` element. Add a very short audio file as a test fixture, and use a missing or invalid URL for error cases.
+- Fake only the AWS side (`AuthService` and `S3Browser`), so tests need no account or network access to AWS. The fake `presignUrl` returns the fixture URL and can be delayed to reproduce races.
+- Allow autoplay in the Chromium test instance (`--autoplay-policy=no-user-gesture-required`) and set the matching preference for Firefox. Cover blocked autoplay by making `play()` reject in that one test.
+- Collect coverage from the Chromium run only, because the `v8` provider needs Chromium.
+- `.github/workflows/build.yml`: run `npx playwright install --with-deps chromium firefox` before the tests.
+- WebKit is left out. Add it if you use Safari or iOS, after checking that it runs on your machine.
+- **Done when:** a test drives `AudioPlayer` through load, playback and error with a real audio element, locally and in CI.
+
+## Bugs
+
+### B1: First login of a new user hangs
+- `auth.ts`: add `newPasswordRequired` to `authenticateUser`. Return a result such as `{ status: 'newPasswordRequired' }` and keep the `CognitoUser` instance.
+- Add `completeNewPassword(password)` using `completeNewPasswordChallenge`. Do not send back read-only attributes such as `email_verified`.
+- `app.ts`: add a "set new password" view with a confirmation field and show policy errors.
+- Handle the other unimplemented challenges with a clear error instead of hanging.
+- **Done when:** a newly created user can set a password and reaches the file list.
+
+### B2: Presigned URLs expire early
+- `auth.ts`: let callers request credentials with a minimum remaining lifetime, and fetch new ones if the cached ones are too old.
+- `s3.ts`: sign with those credentials, set `expiresIn` to the smaller of one hour and the remaining lifetime, and return `{ url, expiresAt }`.
+- `player.ts`: schedule the refresh from `expiresAt`. On an audio `error` event, re-sign once and resume at the same position, with a retry limit.
+- Check that the refresh delay can never be zero or negative repeatedly, which would cause a refresh loop.
+- **Done when:** tests cover short-lived credentials, and a playback session of over one hour works on the real deployment.
+
+### B3: Races between track loads
+- `player.ts`: keep a generation counter. Increment it in `loadTrack` and `stop`, and abandon any load or refresh whose generation is outdated after each `await`.
+- Merge the duplicated load code in `loadTrack` and `refreshUrl` into one helper.
+- Always cancel the existing timer before scheduling a new one.
+- **Done when:** tests show that the last selected track wins and nothing plays after `stop()`.
+
+### B4: Waiting for `canplay` can hang
+- In the shared helper, wait for `loadedmetadata`, reject on `error`, add a timeout, and remove all listeners afterwards.
+- Abort the wait when a newer load starts.
+- `app.ts`: show a message when a track cannot be played.
+- **Done when:** a missing file produces an error message. Check restore after reload on a phone.
+
+### B5: Next/previous depend on visible folder
+- Add a playback queue holding the audio files of the folder where the track was started.
+- Use the queue for next, previous and auto-advance.
+- On restore, list the parent folder of the saved track to rebuild the queue.
+- Decision for you: after a reload, should the browser also open that folder? Suggested: yes.
+- **Done when:** playback continues while browsing elsewhere, and next works after a reload.
+
+### B6: Listing stops at 1000 entries
+- `s3.ts`: use `paginateListObjectsV2` and combine files and folders from all pages.
+- **Done when:** a test with two fake pages returns both.
+
+### B7: Stale listing overwrites newer one
+- `app.ts`: number each navigation and ignore results from older ones, including after sign-out.
+- **Done when:** a test with out-of-order responses shows the latest folder.
+
+### B8: Listing errors look like empty folders
+- Add an `error` field to the browser state, with a message and a retry button.
+- Return to the login view if the session cannot be refreshed. Keep network errors on the retry path.
+- **Done when:** a rejected listing shows an error, and an expired session shows the login form.
+
+## Security
+
+### S1: Sign-out keeps refresh token valid
+- `auth.ts`: load the session, then call `signOut` with a callback so the token is revoked. Clear local data even if revocation fails, for example when offline.
+- `infrastructure/lib/auth.ts`: set `enableTokenRevocation: true` explicitly.
+- Limit: temporary AWS credentials and presigned URLs already issued stay valid until they expire.
+- **Done when:** the old refresh token is rejected after sign-out.
+
+### S2: S3 client keeps credentials after sign-out
+- Recreate the `S3Client` on logout, or call `location.reload()` after sign-out. The reload is simpler and clears all memory state.
+- **Done when:** signing in as a second user fetches new credentials.
+
+### S3: Player state survives sign-out
+- Remove the stored state on explicit sign-out, keeping the volume.
+- Alternative if you want to resume after signing in again: store the state per username.
+- Keep the state when a session merely expires.
+- **Done when:** a second user does not see the first user's track.
+
+### S4: No CSP or security headers
+- `infrastructure/lib/static-content.ts`: add a `ResponseHeadersPolicy` with HSTS, `X-Content-Type-Options`, frame protection, referrer policy and CSP.
+- Apply it to a separate `v2/*` behavior, so the old frontend is not broken.
+- CSP must allow the Cognito and Cognito Identity endpoints in `connect-src`, and the media bucket in `connect-src` and `media-src`.
+- Limit: both apps share one origin, so full protection only comes once the old frontend is gone.
+- **Done when:** login, listing and playback work with no CSP violations in the browser console.
+
+### S5: Weak password policy
+- Raise `minimumLength` to at least 12 in `infrastructure/lib/auth.ts`.
+- Existing passwords keep working. The rule applies when a password is set.
+- **Done when:** the stack is deployed and a short password is rejected.
+
+### S6: MFA is off
+- Set MFA to optional with authenticator apps.
+- Both frontends need to handle the code prompt at login, and users need a way to enroll. Enrollment is most of the work.
+- Check that the old frontend still works for enrolled users.
+
+### S7: CORS allows any origin
+- Update the README CORS examples to list your domain and `http://localhost:5173`, then apply it to the media bucket manually.
+- Keep the old frontend's local development origin if you still use it.
+- **Done when:** listing and playback work from both origins.
+
+## Smaller bugs
+
+| ID | Change | Done when |
+|----|--------|-----------|
+| M1 | Reset `isSeeking` on `pointerup` and `pointercancel`, and seek on `change`. Make sure resetting does not move the thumb before `change` fires. | Clicking the thumb does not freeze the bar. |
+| M2 | Do not save position while a track is loading. | Reloading during a load keeps the old position. |
+| M3 | Catch rejections from `resume()` and show a message. | No unhandled rejection in the console. |
+| M4 | Use `removeAttribute('src')` and `load()` in `stop()`. | Sign-out raises no audio error. |
+| M5 | Call `render()` at the start of `init()`. | "Loading…" appears during restore. |
+| M6 | Update the error message in place, keeping the username. Separate login errors from restore errors. | Username stays after a wrong password. |
+| M7 | Show only audio extensions (`mp3`, plus any others you store). | Cover images and text files are hidden. |
+| M8 | `deploy.js`: upload hashed assets with a long `max-age` and `immutable`, and `index.html` with `no-cache`. | Response headers show both values. |
+
+## Code style and maintenance
+
+| ID | Change |
+|----|--------|
+| C1 | Split `app.ts` into login view, browser view, player bar, state storage and DOM helpers. Do this after the behavior fixes. |
+| C2 | Toggle the `playing` class on existing rows instead of rebuilding the list. |
+| C3 | Put a `<button>` inside each list row, add `aria-label`s to the controls and seek bar, and keep a visible focus style. |
+| C4 | Remove `seekTo()` and `duration ?? 0`. Merge `config.ts` and `environment.ts`, which also changes the config file format used in CI and your private branch. |
+| C5 | Enable type-aware `typescript-eslint` rules, including `no-floating-promises`. Drop `--ext .ts`. |
+| C6 | `frontend2/README.md`: correct the class name and the credential caching description. Root `README.md`: add the `frontend2` configuration steps. |
+
+## Quality
+
+### T2: Broader test coverage
+- Add tests for `AuthService`, `S3Browser.list`, state persistence and the main `App` flows. Tests for each bug fix belong to that fix.
+
+### T3: Infrastructure test checks nothing
+- `infrastructure/test/infrastructure.test.ts` only matches `"Resources": {}`, which any stack satisfies.
+- Replace it with assertions for the password policy, token revocation and response headers.
+
+## Checks for every change
+- `npm run test:coverage` and `npm run build` in `frontend2`. Tests run in real browsers (T1), which need `npx playwright install chromium firefox` once per machine.
+- `npm run cdk synth` and `npm test` in `infrastructure` for infrastructure changes.
+- Manual check on the deployed `v2/` app for login, playback and restore. Infrastructure changes also need a check of the old frontend.

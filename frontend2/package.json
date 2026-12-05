@@ -2,30 +2,38 @@
   "name": "s3-media-player-v2",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "vite",
     "lint": "eslint . --ext .ts",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
+    "test:coverage": "vitest run --coverage --project=chromium",
+    "test:firefox": "vitest run --project=firefox",
     "test:watch": "vitest",
-    "build": "npm run lint && tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "typecheck": "node node_modules/typescript-7/bin/tsc --noEmit",
+    "build": "npm run lint && npm run typecheck && vite build",
+    "preview": "vite preview",
+    "cloudfront-deploy": "node deploy/deploy.js",
+    "deploy": "npm run build && npm run cloudfront-deploy"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1021.0",
-    "@aws-sdk/credential-provider-cognito-identity": "^3.972.21",
-    "@aws-sdk/s3-request-presigner": "^3.1021.0",
-    "amazon-cognito-identity-js": "^6.3.16"
+    "@aws-sdk/client-s3": "^3.1185.0",
+    "@aws-sdk/credential-provider-cognito-identity": "^3.972.86",
+    "@aws-sdk/s3-request-presigner": "^3.1185.0",
+    "amazon-cognito-identity-js": "^6.3.22"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@typescript-eslint/eslint-plugin": "^8.58.0",
-    "@typescript-eslint/parser": "^8.58.0",
-    "@vitest/coverage-v8": "^4.1.2",
-    "eslint": "^10.1.0",
-    "globals": "^17.4.0",
-    "typescript": "^6.0.2",
-    "vite": "^8.0.3",
-    "vitest": "^4.0.2"
+    "@typescript-eslint/eslint-plugin": "^8.74.0",
+    "@typescript-eslint/parser": "^8.74.0",
+    "@vitest/browser-playwright": "^5.1.2",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "playwright": "^1.65.2",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "typescript-7": "npm:typescript@^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
   }
 }

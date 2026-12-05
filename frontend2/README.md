@@ -13,6 +13,15 @@ Vanilla TypeScript SPA built with [Vite](https://vitejs.dev/). No UI framework. 
 
 Dev: `vite`, `typescript`, `vitest` (unit tests), `eslint` + `@typescript-eslint/*` (linting).
 
+## TypeScript versions
+
+Two compilers are installed side by side, because `typescript-eslint` does not support TypeScript 7 yet:
+
+- `typescript-7`: TypeScript 7, used by `npm run typecheck` (and therefore `npm run build`).
+- `typescript`: alias for `@typescript/typescript6`, which provides the TypeScript 6 API to ESLint.
+
+A plain `npx tsc` runs TypeScript 6, so use `npm run typecheck`.
+
 ## Setup
 
 **1. Deploy the CDK infrastructure** (if you haven't already):
@@ -33,13 +42,44 @@ cp frontend-config.example.ts src/frontend-config.ts
 
 ```bash
 npm install
+npx playwright install chromium firefox   # test browsers, needed once per machine
 npm run dev          # Vite dev server at http://localhost:5173
 npm run lint         # ESLint (automatically run by build)
-npm test             # Vitest unit tests (single run)
+npm test             # Vitest tests in Chromium and Firefox (single run)
+npm run test:coverage # Chromium only, with coverage
 npm run test:watch   # Vitest in watch mode
-npm run build        # lint + tsc --noEmit + production build → build/
+npm run build        # lint + typecheck + production build → build/
 npm run preview      # preview the production build locally
 ```
+
+## Tests
+
+Tests run in headless Chromium and Firefox using [Vitest browser mode](https://vitest.dev/guide/browser/) with Playwright. The DOM, `localStorage` and the `<audio>` element are real. Cognito and S3 are replaced by the fakes in `src/test/fakes.ts`, so no AWS account is needed. `src/frontend-config.ts` must exist, the example values are sufficient.
+
+Coverage is collected in Chromium only, because the `v8` coverage provider does not support Firefox. WebKit is not tested.
+
+Tests marked with `it.fails` document known bugs listed in `fix-plan.md`.
+
+## Deployment
+
+The app is deployed to the `v2/` folder of the static website bucket, next to the old frontend in the bucket root.
+
+Create `deploy/deploy-config.js` with the CDK outputs:
+
+```javascript
+export const CONFIG = {
+    staticWebsiteBucket: "my-static-website-bucket",
+    cloudfrontDistributionId: "XXXXXXXXXXXXXX"
+}
+```
+
+Then run:
+
+```bash
+npm run deploy       # build + upload to v2/ + invalidate the CloudFront cache for /v2/*
+```
+
+Open `https://<your domain>/v2/index.html`. The URL must include `index.html`, because CloudFront only applies the default root object to the bucket root.
 
 ## Architecture
 
