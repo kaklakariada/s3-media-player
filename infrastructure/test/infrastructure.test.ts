@@ -1,4 +1,4 @@
-import { expect as expectCDK, matchTemplate, MatchStyle } from '@aws-cdk/assert';
+import { Template } from 'aws-cdk-lib/assertions';
 import * as cdk from 'aws-cdk-lib';
 import Infrastructure = require('../lib/infrastructure-stack');
 
@@ -13,7 +13,7 @@ test('Empty Stack', () => {
     mediaBucket: "bucket"
   });
   // THEN
-  expectCDK(stack).to(matchTemplate({
+  Template.fromStack(stack).templateMatches({
     "Resources": {}
-  }, MatchStyle.SUPERSET))
+  });
 });
