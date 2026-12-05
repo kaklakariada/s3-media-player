@@ -17,13 +17,13 @@ jobs:
       pull-requests: read
 
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
       with:
         fetch-depth: 0
 
-    - uses: actions/setup-node@v6
+    - uses: actions/setup-node@v7
       with:
-        node-version: '24'
+        node-version: '26'
         cache: 'npm'
         cache-dependency-path: "*/package-lock.json"
 
@@ -98,7 +98,7 @@ jobs:
       run: cd frontend && npm run test
 
     - name: SonarCloud Scan
-      uses: SonarSource/sonarqube-scan-action@v7
+      uses: SonarSource/sonarqube-scan-action@v8
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

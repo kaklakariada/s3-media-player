@@ -29,7 +29,7 @@ To deploy this in your AWS account you will need the following:
 
 On your local machine you will need the following:
 
-* [Node.js](https://nodejs.org/en/) 22.x
+* [Node.js](https://nodejs.org/en/) 26.x
 * [AWS Command line interface](https://aws.amazon.com/cli/)
 * Configure AWS credentials for the AWS CLI by calling `aws configure`
 
