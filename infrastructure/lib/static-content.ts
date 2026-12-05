@@ -1,9 +1,9 @@
 import { CfnOutput, RemovalPolicy } from 'aws-cdk-lib';
 import { Certificate } from 'aws-cdk-lib/aws-certificatemanager';
-import { CloudFrontWebDistribution, HttpVersion, OriginAccessIdentity, PriceClass, SecurityPolicyProtocol, SSLMethod, ViewerCertificate, ViewerProtocolPolicy } from 'aws-cdk-lib/aws-cloudfront';
-import { Effect, PolicyStatement } from 'aws-cdk-lib/aws-iam';
+import { CfnDistribution, Distribution, HttpVersion, OriginAccessIdentity, PriceClass, SecurityPolicyProtocol, SSLMethod, ViewerProtocolPolicy } from 'aws-cdk-lib/aws-cloudfront';
+import { S3BucketOrigin } from 'aws-cdk-lib/aws-cloudfront-origins';
 import { CfnRecordSetGroup } from 'aws-cdk-lib/aws-route53';
-import { BlockPublicAccess, Bucket, BucketPolicy } from 'aws-cdk-lib/aws-s3';
+import { BlockPublicAccess, Bucket } from 'aws-cdk-lib/aws-s3';
 import { Construct } from 'constructs';
 
 interface StaticContentProps {
@@ -30,35 +30,25 @@ export class StaticContentConstruct extends Construct {
       comment: `Access bucket ${staticContentBucket}`
     });
 
-    const cloudfrontDistribution = new CloudFrontWebDistribution(this, "CloudFrontDistribution", {
+    const cloudfrontDistribution = new Distribution(this, "CloudFrontDistribution", {
       enabled: true,
       comment: `${props.domain}`,
-      originConfigs: [{
-        behaviors: [{ isDefaultBehavior: true }],
-        s3OriginSource: {
-          s3BucketSource: staticContentBucket,
-          originAccessIdentity: accessIdentity
-        }
-      }],
+      defaultBehavior: {
+        origin: S3BucketOrigin.withOriginAccessIdentity(staticContentBucket, { originAccessIdentity: accessIdentity }),
+        viewerProtocolPolicy: ViewerProtocolPolicy.REDIRECT_TO_HTTPS
+      },
       defaultRootObject: "index.html",
-      enableIpV6: true,
-      viewerCertificate: ViewerCertificate.fromAcmCertificate(certificate, {
-        securityPolicy: SecurityPolicyProtocol.TLS_V1_2_2021,
-        sslMethod: SSLMethod.SNI,
-        aliases: [props.domain]
-      }),
+      enableIpv6: true,
+      certificate,
+      domainNames: [props.domain],
+      minimumProtocolVersion: SecurityPolicyProtocol.TLS_V1_2_2021,
+      sslSupportMethod: SSLMethod.SNI,
       priceClass: PriceClass.PRICE_CLASS_100,
-      viewerProtocolPolicy: ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
       httpVersion: HttpVersion.HTTP2_AND_3,
     });
 
-    const bucketPolicy = new BucketPolicy(this, "AllowReadAccessToCloudFront", { bucket: staticContentBucket });
-    bucketPolicy.document.addStatements(new PolicyStatement({
-      effect: Effect.ALLOW,
-      actions: ["s3:GetObject"],
-      resources: [`${staticContentBucket.bucketArn}/*`],
-      principals: [accessIdentity.grantPrincipal]
-    }));
+    // Keep the logical ID of the former CloudFrontWebDistribution to update the distribution instead of replacing it
+    (cloudfrontDistribution.node.defaultChild as CfnDistribution).overrideLogicalId("StaticContentCloudFrontDistributionCFDistributionA227CC6F");
 
     new CfnRecordSetGroup(this, "DnsRecordSet", {
       comment: "DNS entries for S3 Media Player static content",
