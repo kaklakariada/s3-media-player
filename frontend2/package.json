@@ -2,6 +2,7 @@
   "name": "s3-media-player-v2",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "vite",
     "lint": "eslint . --ext .ts",
@@ -9,7 +10,9 @@
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
     "build": "npm run lint && tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "cloudfront-deploy": "node deploy/deploy.js",
+    "deploy": "npm run build && npm run cloudfront-deploy"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1021.0",

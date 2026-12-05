@@ -41,6 +41,27 @@ npm run build        # lint + tsc --noEmit + production build → build/
 npm run preview      # preview the production build locally
 ```
 
+## Deployment
+
+The app is deployed to the `v2/` folder of the static website bucket, next to the old frontend in the bucket root.
+
+Create `deploy/deploy-config.js` with the CDK outputs:
+
+```javascript
+export const CONFIG = {
+    staticWebsiteBucket: "my-static-website-bucket",
+    cloudfrontDistributionId: "XXXXXXXXXXXXXX"
+}
+```
+
+Then run:
+
+```bash
+npm run deploy       # build + upload to v2/ + invalidate the CloudFront cache for /v2/*
+```
+
+Open `https://<your domain>/v2/index.html`. The URL must include `index.html`, because CloudFront only applies the default root object to the bucket root.
+
 ## Architecture
 
 ```
