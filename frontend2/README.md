@@ -13,6 +13,15 @@ Vanilla TypeScript SPA built with [Vite](https://vitejs.dev/). No UI framework. 
 
 Dev: `vite`, `typescript`, `vitest` (unit tests), `eslint` + `@typescript-eslint/*` (linting).
 
+## TypeScript versions
+
+Two compilers are installed side by side, because `typescript-eslint` does not support TypeScript 7 yet:
+
+- `typescript-7`: TypeScript 7, used by `npm run typecheck` (and therefore `npm run build`).
+- `typescript`: alias for `@typescript/typescript6`, which provides the TypeScript 6 API to ESLint.
+
+A plain `npx tsc` runs TypeScript 6, so use `npm run typecheck`.
+
 ## Setup
 
 **1. Deploy the CDK infrastructure** (if you haven't already):
@@ -37,7 +46,7 @@ npm run dev          # Vite dev server at http://localhost:5173
 npm run lint         # ESLint (automatically run by build)
 npm test             # Vitest unit tests (single run)
 npm run test:watch   # Vitest in watch mode
-npm run build        # lint + tsc --noEmit + production build → build/
+npm run build        # lint + typecheck + production build → build/
 npm run preview      # preview the production build locally
 ```
 
