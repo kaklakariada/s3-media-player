@@ -44,31 +44,11 @@ jobs:
         EOF
 
     - name: Install dependencies for infrastructure
-      run: cd infrastructure && npm ci
+      run: cd infrastructure && npm ci --ignore-scripts
     - name: Build infrastructure
       run: cd infrastructure && npm run cdk synth
     - name: Test infrastructure
       run: cd infrastructure && npm run test -- --coverage
-
-    - name: Configure frontend
-      run: |
-        cat > frontend/src/frontend-config.ts << EOF
-        import { FrontendConfig } from "./environment";
-
-        export const CONFIG: FrontendConfig = {
-            region: "eu-west-1",
-            cognitoIdentityPoolId: "eu-west-1:xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
-            cognitoUserPoolId: "eu-west-1_xxxxxxxxx",
-            cognitoUserPoolWebClientId: "xxxxxxxxxxxxxxxxxxxxxxxxxx",
-            mediaBucket: "my-media-bucket"
-        };
-        EOF
-
-    - name: Install frontend dependencies
-      run: cd frontend && npm ci
-
-    - name: Build frontend
-      run: cd frontend && npm run build
 
     - name: Configure frontend2
       run: |
