@@ -9,7 +9,7 @@ interface BrowserState {
     loading: boolean;
 }
 
-type View = 'loading' | 'login' | 'browser';
+type View = 'loading' | 'login' | 'newPassword' | 'browser';
 
 interface PersistedPlayerState {
     volume: number;
@@ -25,7 +25,7 @@ const PLAYER_STATE_KEY = 's3-media-player:state';
  *
  * Layout (stable skeleton, never fully replaced):
  *   #app
- *     #main        ← login form  OR  breadcrumb + file list
+ *     #main        ← login or new password form  OR  breadcrumb + file list
  *     #player-bar  ← always present, hidden until logged in
  */
 export class App {
@@ -114,6 +114,9 @@ export class App {
             case 'login':
                 this.renderLogin();
                 break;
+            case 'newPassword':
+                this.renderNewPassword();
+                break;
             case 'browser':
                 this.renderBrowser();
                 break;
@@ -130,7 +133,7 @@ export class App {
     // -------------------------------------------------------------------------
 
     private renderLogin(): void {
-        const form = el('form', { id: 'login-form' });
+        const form = el('form', { id: 'login-form', class: 'auth-form' });
         const userInput = el('input', { type: 'text', name: 'username', placeholder: 'Username', autocomplete: 'username', required: '' }) as HTMLInputElement;
         const passInput = el('input', { type: 'password', name: 'password', placeholder: 'Password', autocomplete: 'current-password', required: '' }) as HTMLInputElement;
         const submitBtn = el('button', { type: 'submit' }, ['Sign in']) as HTMLButtonElement;
@@ -147,9 +150,14 @@ export class App {
             submitBtn.textContent = 'Signing in…';
             void this.auth
                 .login(userInput.value, passInput.value)
-                .then(() => {
+                .then(async (result) => {
                     this.loginError = '';
-                    return this.navigate('').then(() => this.restorePlayerState());
+                    if (result.status === 'newPasswordRequired') {
+                        this.view = 'newPassword';
+                        this.render();
+                        return;
+                    }
+                    await this.enterBrowser();
                 })
                 .catch((err: unknown) => {
                     this.loginError = (err as Error).message ?? 'Login failed';
@@ -157,12 +165,63 @@ export class App {
                 });
         });
 
+        this.showAuthCard(form);
+        userInput.focus();
+    }
+
+    private renderNewPassword(): void {
+        const form = el('form', { id: 'new-password-form', class: 'auth-form' });
+        const passInput = el('input', { type: 'password', name: 'new-password', placeholder: 'New password', 'aria-label': 'New password', autocomplete: 'new-password', required: '' });
+        const confirmInput = el('input', { type: 'password', name: 'confirm-password', placeholder: 'Confirm new password', 'aria-label': 'Confirm new password', autocomplete: 'new-password', required: '' });
+        const submitBtn = el('button', { type: 'submit' }, ['Set password']);
+        const cancelBtn = el('button', { type: 'button', class: 'link-btn' }, ['Back to sign in']);
+        // Updated in place, so that a failed attempt keeps the input
+        const errorEl = el('p', { class: 'error', role: 'alert' });
+
+        form.append(
+            el('p', { class: 'hint' }, ['Please replace your temporary password.']),
+            passInput, confirmInput, submitBtn, cancelBtn, errorEl,
+        );
+
+        const setBusy = (busy: boolean) => {
+            submitBtn.disabled = busy;
+            cancelBtn.disabled = busy;
+            submitBtn.textContent = busy ? 'Setting password…' : 'Set password';
+        };
+
+        form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            if (passInput.value !== confirmInput.value) {
+                errorEl.textContent = 'The passwords do not match.';
+                return;
+            }
+            errorEl.textContent = '';
+            setBusy(true);
+            void this.auth
+                .completeNewPassword(passInput.value)
+                .then(() => this.enterBrowser())
+                .catch((err: unknown) => {
+                    errorEl.textContent = (err as Error).message ?? 'Setting the password failed';
+                    setBusy(false);
+                });
+        });
+
+        cancelBtn.addEventListener('click', () => {
+            this.auth.logout();
+            this.view = 'login';
+            this.render();
+        });
+
+        this.showAuthCard(form);
+        passInput.focus();
+    }
+
+    private showAuthCard(form: HTMLFormElement): void {
         const card = el('div', { class: 'login-card' });
         card.appendChild(el('h1', {}, ['S3 Media Player']));
         card.appendChild(form);
 
         this.mainEl.replaceChildren(card);
-        userInput.focus();
     }
 
     // -------------------------------------------------------------------------
@@ -357,6 +416,12 @@ export class App {
         }
 
         this.render();
+    }
+
+    /** Shows the bucket root after signing in. */
+    private async enterBrowser(): Promise<void> {
+        await this.navigate('');
+        await this.restorePlayerState();
     }
 
     private async playItem(item: S3Item): Promise<void> {

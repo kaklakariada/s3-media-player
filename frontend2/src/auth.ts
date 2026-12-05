@@ -9,6 +9,10 @@ import config from './config';
 
 type CredentialProvider = ReturnType<typeof fromCognitoIdentityPool>;
 
+export type LoginResult = { status: 'success' } | { status: 'newPasswordRequired' };
+
+type AuthCallbacks = Parameters<CognitoUser['authenticateUser']>[1];
+
 const userPool = new CognitoUserPool({
     UserPoolId: config.userPoolId,
     ClientId: config.userPoolClientId,
@@ -18,7 +22,8 @@ const userPool = new CognitoUserPool({
  * Wraps Cognito User Pool authentication and Identity Pool credential exchange.
  *
  * Flow:
- *   1. login()           → authenticates against the User Pool, stores session
+ *   1. login()           → authenticates against the User Pool, stores session.
+ *      Users with a temporary password must call completeNewPassword() first.
  *   2. getCredentials()  → exchanges the current ID token for temporary AWS
  *                          credentials via the Identity Pool
  *   3. The credential provider is cached by ID token. When the Cognito session
@@ -30,23 +35,35 @@ export class AuthService {
     private cachedIdToken: string | null = null;
     private credProvider: CredentialProvider | null = null;
 
-    async login(username: string, password: string): Promise<void> {
+    /** User waiting to replace the temporary password. */
+    private pendingUser: CognitoUser | null = null;
+
+    async login(username: string, password: string): Promise<LoginResult> {
+        this.pendingUser = null;
         const user = new CognitoUser({ Username: username, Pool: userPool });
         const authDetails = new AuthenticationDetails({ Username: username, Password: password });
         return new Promise((resolve, reject) => {
-            user.authenticateUser(authDetails, {
-                onSuccess: (session) => {
-                    this.session = session;
-                    resolve();
-                },
-                onFailure: reject,
-            });
+            user.authenticateUser(authDetails, this.authCallbacks(user, resolve, reject));
+        });
+    }
+
+    /**
+     * Replaces the temporary password after login() returned 'newPasswordRequired'.
+     * Can be called again if it fails, e.g. because of the password policy.
+     */
+    async completeNewPassword(password: string): Promise<void> {
+        const user = this.pendingUser;
+        if (!user) throw new Error('No password change pending, please sign in again');
+        await new Promise<LoginResult>((resolve, reject) => {
+            // No attributes: those in the challenge, e.g. email_verified, are read-only
+            user.completeNewPasswordChallenge(password, {}, this.authCallbacks(user, resolve, reject));
         });
     }
 
     logout(): void {
         userPool.getCurrentUser()?.signOut();
         this.session = null;
+        this.pendingUser = null;
         this.cachedIdToken = null;
         this.credProvider = null;
     }
@@ -86,6 +103,38 @@ export class AuthService {
         }
 
         return this.credProvider();
+    }
+
+    /** Callbacks for all outcomes, because a missing one leaves the login hanging. */
+    private authCallbacks(
+        user: CognitoUser,
+        resolve: (result: LoginResult) => void,
+        reject: (err: Error) => void,
+    ): AuthCallbacks {
+        const unsupported = (challenge: string) => () =>
+            reject(new Error(`Sign-in requires ${challenge}, which this app does not support`));
+
+        return {
+            onSuccess: (session) => {
+                this.session = session;
+                this.pendingUser = null;
+                resolve({ status: 'success' });
+            },
+            onFailure: reject,
+            newPasswordRequired: (_userAttributes, requiredAttributes: string[]) => {
+                if (requiredAttributes.length > 0) {
+                    reject(new Error(`Sign-in requires additional user attributes (${requiredAttributes.join(', ')}), which this app does not support`));
+                    return;
+                }
+                this.pendingUser = user;
+                resolve({ status: 'newPasswordRequired' });
+            },
+            mfaRequired: unsupported('an SMS code'),
+            totpRequired: unsupported('an authenticator app code'),
+            mfaSetup: unsupported('setting up multi-factor authentication'),
+            selectMFAType: unsupported('choosing a multi-factor method'),
+            customChallenge: unsupported('a custom challenge'),
+        };
     }
 
     private async getValidSession(): Promise<CognitoUserSession> {

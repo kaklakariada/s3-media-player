@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App, fmtTime } from './app';
 import { AudioPlayer } from './player';
 import { FakeAuthService, FakeS3Browser } from './test/fakes';
@@ -49,5 +49,69 @@ describe('App', () => {
         const root = mountApp(auth, s3);
 
         await expect.poll(() => root.querySelector('.file-list .name')?.textContent).toBe('album');
+    });
+
+    describe('first login', () => {
+        async function signInWithTemporaryPassword(auth: FakeAuthService): Promise<HTMLElement> {
+            auth.needsNewPassword = true;
+            const s3 = new FakeS3Browser();
+            s3.folders.set('', [{ key: 'album/', name: 'album', isFolder: true }]);
+            const root = mountApp(auth, s3);
+            await expect.poll(() => root.querySelector('#login-form')).not.toBeNull();
+            submit(root, { username: 'user', password: 'temporary' });
+            await expect.poll(() => root.querySelector('#new-password-form')).not.toBeNull();
+            return root;
+        }
+
+        function submit(root: HTMLElement, values: Record<string, string>): void {
+            for (const [name, value] of Object.entries(values)) {
+                root.querySelector<HTMLInputElement>(`input[name="${name}"]`)!.value = value;
+            }
+            root.querySelector('form')!.requestSubmit();
+        }
+
+        const errorText = (root: HTMLElement) => root.querySelector('.error')?.textContent;
+
+        it('lists the bucket root after setting a new password', async () => {
+            const root = await signInWithTemporaryPassword(new FakeAuthService());
+
+            submit(root, { 'new-password': 'Secret!1', 'confirm-password': 'Secret!1' });
+
+            await expect.poll(() => root.querySelector('.file-list .name')?.textContent).toBe('album');
+        });
+
+        it('rejects a confirmation that does not match', async () => {
+            const auth = new FakeAuthService();
+            const check = vi.spyOn(auth, 'checkPassword');
+            const root = await signInWithTemporaryPassword(auth);
+
+            submit(root, { 'new-password': 'Secret!1', 'confirm-password': 'Secret!2' });
+
+            expect(errorText(root)).toBe('The passwords do not match.');
+            expect(check).not.toHaveBeenCalled();
+        });
+
+        it('shows policy errors and allows another attempt', async () => {
+            const auth = new FakeAuthService();
+            auth.checkPassword = async (password) => {
+                if (password.length < 6) throw new Error('Password does not conform to policy');
+            };
+            const root = await signInWithTemporaryPassword(auth);
+
+            submit(root, { 'new-password': 'short', 'confirm-password': 'short' });
+            await expect.poll(() => errorText(root)).toBe('Password does not conform to policy');
+            expect(root.querySelector<HTMLInputElement>('input[name="new-password"]')!.value).toBe('short');
+
+            submit(root, { 'new-password': 'Secret!1', 'confirm-password': 'Secret!1' });
+            await expect.poll(() => root.querySelector('.file-list')).not.toBeNull();
+        });
+
+        it('can go back to the login form', async () => {
+            const root = await signInWithTemporaryPassword(new FakeAuthService());
+
+            root.querySelector<HTMLButtonElement>('.link-btn')!.click();
+
+            expect(root.querySelector('#login-form')).not.toBeNull();
+        });
     });
 });

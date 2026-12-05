@@ -68,13 +68,13 @@ p.status {
     color: var(--accent);
 }
 
-#login-form {
+.auth-form {
     display: flex;
     flex-direction: column;
     gap: 12px;
 }
 
-#login-form input {
+.auth-form input {
     padding: 10px 14px;
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -85,11 +85,11 @@ p.status {
     transition: border-color 0.2s;
 }
 
-#login-form input:focus {
+.auth-form input:focus {
     border-color: var(--accent);
 }
 
-#login-form button[type="submit"] {
+.auth-form button[type="submit"] {
     padding: 10px;
     background: var(--accent);
     border: none;
@@ -100,9 +100,22 @@ p.status {
     transition: opacity 0.2s;
 }
 
-#login-form button[type="submit"]:disabled {
+.auth-form button[type="submit"]:disabled {
     opacity: 0.6;
     cursor: default;
+}
+
+.auth-form .hint {
+    color: var(--text-muted);
+    font-size: 0.9rem;
+}
+
+.auth-form .link-btn {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    text-decoration: underline;
 }
 
 .error {
