@@ -2,9 +2,8 @@ import { CfnOutput, RemovalPolicy } from 'aws-cdk-lib';
 import { Certificate } from 'aws-cdk-lib/aws-certificatemanager';
 import { CfnDistribution, Distribution, HttpVersion, OriginAccessIdentity, PriceClass, SecurityPolicyProtocol, SSLMethod, ViewerProtocolPolicy } from 'aws-cdk-lib/aws-cloudfront';
 import { S3BucketOrigin } from 'aws-cdk-lib/aws-cloudfront-origins';
-import { Effect, PolicyStatement } from 'aws-cdk-lib/aws-iam';
 import { CfnRecordSetGroup } from 'aws-cdk-lib/aws-route53';
-import { BlockPublicAccess, Bucket, BucketPolicy } from 'aws-cdk-lib/aws-s3';
+import { BlockPublicAccess, Bucket } from 'aws-cdk-lib/aws-s3';
 import { Construct } from 'constructs';
 
 interface StaticContentProps {
@@ -50,17 +49,6 @@ export class StaticContentConstruct extends Construct {
 
     // Keep the logical ID of the former CloudFrontWebDistribution to update the distribution instead of replacing it
     (cloudfrontDistribution.node.defaultChild as CfnDistribution).overrideLogicalId("StaticContentCloudFrontDistributionCFDistributionA227CC6F");
-
-    const bucketPolicy = new BucketPolicy(this, "AllowReadAccessToCloudFront", { bucket: staticContentBucket });
-    bucketPolicy.document.addStatements(new PolicyStatement({
-      effect: Effect.ALLOW,
-      actions: ["s3:GetObject"],
-      resources: [`${staticContentBucket.bucketArn}/*`],
-      principals: [accessIdentity.grantPrincipal]
-    }));
-    // Duplicates the policy created by the CloudFront origin. Retain it so that removing this resource
-    // in a later deployment does not delete the policy of the bucket.
-    bucketPolicy.applyRemovalPolicy(RemovalPolicy.RETAIN);
 
     new CfnRecordSetGroup(this, "DnsRecordSet", {
       comment: "DNS entries for S3 Media Player static content",
