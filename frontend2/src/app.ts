@@ -88,15 +88,13 @@ export class App {
     // -------------------------------------------------------------------------
 
     private async init(): Promise<void> {
-        if (this.auth.isLoggedIn()) {
-            try {
-                await this.auth.restoreSession();
-                await this.navigate('');
-                await this.restorePlayerState();
-                return;
-            } catch {
-                // session expired / invalid → fall through to login
-            }
+        try {
+            await this.auth.restoreSession();
+            await this.navigate('');
+            await this.restorePlayerState();
+            return;
+        } catch {
+            // no session, or expired / invalid → fall through to login
         }
         this.view = 'login';
         this.render();
@@ -207,7 +205,7 @@ export class App {
         });
 
         cancelBtn.addEventListener('click', () => {
-            this.auth.logout();
+            void this.auth.logout();
             this.view = 'login';
             this.render();
         });
@@ -453,7 +451,7 @@ export class App {
 
     private signOut(): void {
         this.savePlayerState();
-        this.auth.logout();
+        void this.auth.logout();
         this.player.stop();
         this.loginError = '';
         this.view = 'login';

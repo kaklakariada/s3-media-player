@@ -49,12 +49,8 @@ export class FakeAuthService implements PublicMembers<AuthService> {
         this.loggedIn = true;
     }
 
-    logout(): void {
+    async logout(): Promise<void> {
         this.loggedIn = false;
-    }
-
-    isLoggedIn(): boolean {
-        return this.loggedIn;
     }
 
     async restoreSession(): Promise<void> {

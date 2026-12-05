@@ -1,9 +1,5 @@
-import {
-    CognitoUserPool,
-    CognitoUser,
-    AuthenticationDetails,
-    CognitoUserSession,
-} from 'amazon-cognito-identity-js';
+import { Amplify } from 'aws-amplify';
+import { confirmSignIn, fetchAuthSession, signIn, signOut, type SignInOutput } from 'aws-amplify/auth';
 import { fromCognitoIdentityPool } from '@aws-sdk/credential-provider-cognito-identity';
 import config from './config';
 
@@ -11,40 +7,41 @@ type CredentialProvider = ReturnType<typeof fromCognitoIdentityPool>;
 
 export type LoginResult = { status: 'success' } | { status: 'newPasswordRequired' };
 
-type AuthCallbacks = Parameters<CognitoUser['authenticateUser']>[1];
-
-const userPool = new CognitoUserPool({
-    UserPoolId: config.userPoolId,
-    ClientId: config.userPoolClientId,
+// Amplify only handles the User Pool. Identity Pool credentials come from the AWS SDK.
+Amplify.configure({
+    Auth: {
+        Cognito: {
+            userPoolId: config.userPoolId,
+            userPoolClientId: config.userPoolClientId,
+        },
+    },
 });
 
 /**
  * Wraps Cognito User Pool authentication and Identity Pool credential exchange.
  *
  * Flow:
- *   1. login()           → authenticates against the User Pool, stores session.
- *      Users with a temporary password must call completeNewPassword() first.
+ *   1. login()           → authenticates against the User Pool. Amplify stores
+ *      the tokens. Users with a temporary password must call
+ *      completeNewPassword() first.
  *   2. getCredentials()  → exchanges the current ID token for temporary AWS
  *                          credentials via the Identity Pool
- *   3. The credential provider is cached by ID token. When the Cognito session
- *      is silently refreshed (via the refresh token), a new provider is created
- *      with the updated token so Identity Pool credentials stay current.
+ *   3. The credential provider is cached by ID token. When Amplify refreshes
+ *      the tokens (via the refresh token), a new provider is created with the
+ *      updated token so Identity Pool credentials stay current.
  */
 export class AuthService {
-    private session: CognitoUserSession | null = null;
     private cachedIdToken: string | null = null;
     private credProvider: CredentialProvider | null = null;
-
-    /** User waiting to replace the temporary password. */
-    private pendingUser: CognitoUser | null = null;
+    private newPasswordPending = false;
+    private signingOut: Promise<void> = Promise.resolve();
 
     async login(username: string, password: string): Promise<LoginResult> {
-        this.pendingUser = null;
-        const user = new CognitoUser({ Username: username, Pool: userPool });
-        const authDetails = new AuthenticationDetails({ Username: username, Password: password });
-        return new Promise((resolve, reject) => {
-            user.authenticateUser(authDetails, this.authCallbacks(user, resolve, reject));
-        });
+        // Amplify rejects signIn() while tokens are stored, e.g. after a failed restore.
+        // This also waits for a running sign-out, so that it cannot remove the new tokens.
+        await this.logout();
+        const { nextStep } = await signIn({ username, password });
+        return this.toLoginResult(nextStep);
     }
 
     /**
@@ -52,25 +49,18 @@ export class AuthService {
      * Can be called again if it fails, e.g. because of the password policy.
      */
     async completeNewPassword(password: string): Promise<void> {
-        const user = this.pendingUser;
-        if (!user) throw new Error('No password change pending, please sign in again');
-        await new Promise<LoginResult>((resolve, reject) => {
-            // No attributes: those in the challenge, e.g. email_verified, are read-only
-            user.completeNewPasswordChallenge(password, {}, this.authCallbacks(user, resolve, reject));
-        });
+        if (!this.newPasswordPending) throw new Error('No password change pending, please sign in again');
+        const { nextStep } = await confirmSignIn({ challengeResponse: password });
+        this.toLoginResult(nextStep);
     }
 
-    logout(): void {
-        userPool.getCurrentUser()?.signOut();
-        this.session = null;
-        this.pendingUser = null;
+    /** Removes the stored tokens and revokes the refresh token. */
+    logout(): Promise<void> {
+        this.newPasswordPending = false;
         this.cachedIdToken = null;
         this.credProvider = null;
-    }
-
-    /** Returns true when a local user record exists (may still need session refresh). */
-    isLoggedIn(): boolean {
-        return userPool.getCurrentUser() !== null;
+        this.signingOut = this.signingOut.then(() => signOut());
+        return this.signingOut;
     }
 
     /**
@@ -78,9 +68,7 @@ export class AuthService {
      * Throws if no user / valid session is found. Call on app startup.
      */
     async restoreSession(): Promise<void> {
-        const user = userPool.getCurrentUser();
-        if (!user) throw new Error('No stored user');
-        await this.loadSession(user);
+        await this.getIdToken();
     }
 
     /**
@@ -89,8 +77,7 @@ export class AuthService {
      * Cognito ID token has been refreshed.
      */
     async getCredentials(): Promise<Awaited<ReturnType<CredentialProvider>>> {
-        const session = await this.getValidSession();
-        const idToken = session.getIdToken().getJwtToken();
+        const idToken = await this.getIdToken();
 
         if (idToken !== this.cachedIdToken || !this.credProvider) {
             this.cachedIdToken = idToken;
@@ -105,53 +92,25 @@ export class AuthService {
         return this.credProvider();
     }
 
-    /** Callbacks for all outcomes, because a missing one leaves the login hanging. */
-    private authCallbacks(
-        user: CognitoUser,
-        resolve: (result: LoginResult) => void,
-        reject: (err: Error) => void,
-    ): AuthCallbacks {
-        const unsupported = (challenge: string) => () =>
-            reject(new Error(`Sign-in requires ${challenge}, which this app does not support`));
+    /** Throws for all other steps, as this app cannot complete them. */
+    private toLoginResult(nextStep: SignInOutput['nextStep']): LoginResult {
+        this.newPasswordPending = false;
+        if (nextStep.signInStep === 'DONE') return { status: 'success' };
 
-        return {
-            onSuccess: (session) => {
-                this.session = session;
-                this.pendingUser = null;
-                resolve({ status: 'success' });
-            },
-            onFailure: reject,
-            newPasswordRequired: (_userAttributes, requiredAttributes: string[]) => {
-                if (requiredAttributes.length > 0) {
-                    reject(new Error(`Sign-in requires additional user attributes (${requiredAttributes.join(', ')}), which this app does not support`));
-                    return;
-                }
-                this.pendingUser = user;
-                resolve({ status: 'newPasswordRequired' });
-            },
-            mfaRequired: unsupported('an SMS code'),
-            totpRequired: unsupported('an authenticator app code'),
-            mfaSetup: unsupported('setting up multi-factor authentication'),
-            selectMFAType: unsupported('choosing a multi-factor method'),
-            customChallenge: unsupported('a custom challenge'),
-        };
+        if (nextStep.signInStep !== 'CONFIRM_SIGN_IN_WITH_NEW_PASSWORD_REQUIRED') {
+            throw new Error(`Sign-in requires the step ${nextStep.signInStep}, which this app does not support`);
+        }
+        if (nextStep.missingAttributes?.length) {
+            throw new Error(`Sign-in requires additional user attributes (${nextStep.missingAttributes.join(', ')}), which this app does not support`);
+        }
+        this.newPasswordPending = true;
+        return { status: 'newPasswordRequired' };
     }
 
-    private async getValidSession(): Promise<CognitoUserSession> {
-        if (this.session?.isValid()) return this.session;
-        const user = userPool.getCurrentUser();
-        if (!user) throw new Error('Not logged in');
-        await this.loadSession(user);
-        return this.session!;
-    }
-
-    private loadSession(user: CognitoUser): Promise<void> {
-        return new Promise((resolve, reject) => {
-            user.getSession((err: Error | null, session: CognitoUserSession | null) => {
-                if (err || !session) return reject(err ?? new Error('No session returned'));
-                this.session = session;
-                resolve();
-            });
-        });
+    /** Amplify refreshes expired tokens before returning them. */
+    private async getIdToken(): Promise<string> {
+        const { tokens } = await fetchAuthSession();
+        if (!tokens?.idToken) throw new Error('Not logged in');
+        return tokens.idToken.toString();
     }
 }
