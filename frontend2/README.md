@@ -42,13 +42,23 @@ cp frontend-config.example.ts src/frontend-config.ts
 
 ```bash
 npm install
+npx playwright install chromium firefox   # test browsers, needed once per machine
 npm run dev          # Vite dev server at http://localhost:5173
 npm run lint         # ESLint (automatically run by build)
-npm test             # Vitest unit tests (single run)
+npm test             # Vitest tests in Chromium and Firefox (single run)
+npm run test:coverage # Chromium only, with coverage
 npm run test:watch   # Vitest in watch mode
 npm run build        # lint + typecheck + production build → build/
 npm run preview      # preview the production build locally
 ```
+
+## Tests
+
+Tests run in headless Chromium and Firefox using [Vitest browser mode](https://vitest.dev/guide/browser/) with Playwright. The DOM, `localStorage` and the `<audio>` element are real. Cognito and S3 are replaced by the fakes in `src/test/fakes.ts`, so no AWS account is needed. `src/frontend-config.ts` must exist, the example values are sufficient.
+
+Coverage is collected in Chromium only, because the `v8` coverage provider does not support Firefox. WebKit is not tested.
+
+Tests marked with `it.fails` document known bugs listed in `fix-plan.md`.
 
 ## Deployment
 
