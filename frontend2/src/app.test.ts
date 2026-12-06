@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App, fmtTime } from './app';
 import { AudioPlayer } from './player';
 import config from './config';
@@ -30,9 +30,12 @@ describe('App', () => {
         vi.restoreAllMocks();
     });
 
+    let lastPlayer: AudioPlayer;
+
     function mountApp(auth: FakeAuthService, s3: FakeS3Browser): HTMLElement {
         const root = document.body.appendChild(document.createElement('div'));
-        new App(auth.asAuthService(), s3.asS3Browser(), new AudioPlayer(s3.asS3Browser())).mount(root);
+        lastPlayer = new AudioPlayer(s3.asS3Browser());
+        new App(auth.asAuthService(), s3.asS3Browser(), lastPlayer).mount(root);
         return root;
     }
 
@@ -147,6 +150,11 @@ describe('App', () => {
             if (!element) throw new Error(`No ${selector} with text ${text}`);
             (element as HTMLElement).click();
         };
+        // The queue does not depend on real playback, which fails without an audio device
+        beforeEach(() => {
+            vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+        });
+
         const button = (root: HTMLElement, title: string) => root.querySelector(`button[title=${title}]`) as HTMLButtonElement;
 
         async function startAlbum(trackFile: string): Promise<HTMLElement> {
@@ -180,8 +188,9 @@ describe('App', () => {
             const root = await startAlbum('a.mp3');
             click(root, '.breadcrumb a', config.mediaBucket);
 
-            // The test track is two seconds long
-            await expect.poll(() => trackName(root), { timeout: 5000 }).toBe('b.mp3');
+            lastPlayer.onEnded!();
+
+            await expect.poll(() => trackName(root)).toBe('b.mp3');
         });
 
         it('uses the folder of the clicked track after starting another one', async () => {

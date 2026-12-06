@@ -262,11 +262,15 @@ describe('AudioPlayer', () => {
         });
 
         it('resumes playback if the track was playing', async () => {
+            // Independent of the real audio output, which fails on machines without one
+            const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+            vi.spyOn(HTMLMediaElement.prototype, 'paused', 'get').mockReturnValue(false);
             await player.restore(KEY, 0.5, true);
+            expect(play).toHaveBeenCalledTimes(1);
 
             await failAndWaitForRecovery(2);
 
-            expect(player.isPlaying).toBe(true);
+            expect(play).toHaveBeenCalledTimes(2);
         });
 
         it('gives up after repeated errors without progress', async () => {
