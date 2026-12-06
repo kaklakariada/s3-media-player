@@ -373,11 +373,27 @@ export class App {
         nextBtn.addEventListener('click', () => this.playNext());
 
         this.seekBar = el('input', { type: 'range', class: 'seek-bar', min: '0', max: '100', value: '0', step: '0.1', title: 'Seek', 'aria-label': 'Seek' }) as HTMLInputElement;
-        this.seekBar.addEventListener('mousedown', () => { this.isSeeking = true; });
-        this.seekBar.addEventListener('touchstart', () => { this.isSeeking = true; });
+        // While the pointer is down, time updates must not move the thumb. Clicking the
+        // thumb without moving it fires no change event, so the pointer events end the
+        // seeking. The position is applied before that, so that the thumb does not jump.
+        let valueAtPointerDown = '';
+        const endSeeking = (apply: boolean) => {
+            if (!this.isSeeking) return;
+            const moved = this.seekBar.value !== valueAtPointerDown;
+            if (apply && moved) this.seekToBar();
+            this.isSeeking = false;
+            this.updateSeekBar();
+        };
+        this.seekBar.addEventListener('pointerdown', () => {
+            valueAtPointerDown = this.seekBar.value;
+            this.isSeeking = true;
+        });
+        this.seekBar.addEventListener('pointerup', () => endSeeking(true));
+        this.seekBar.addEventListener('pointercancel', () => endSeeking(false));
+        // Also keyboard input, which has no pointer events
         this.seekBar.addEventListener('change', () => {
             this.isSeeking = false;
-            this.player.seekToPct(Number.parseFloat(this.seekBar.value) / 100);
+            this.seekToBar();
         });
 
         this.volumeBar = el('input', {
@@ -435,6 +451,10 @@ export class App {
                 else row.removeAttribute('aria-current');
             }
         }
+    }
+
+    private seekToBar(): void {
+        this.player.seekToPct(Number.parseFloat(this.seekBar.value) / 100);
     }
 
     private updateSeekBar(): void {

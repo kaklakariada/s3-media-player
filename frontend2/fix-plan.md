@@ -24,7 +24,7 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 | S5 | Weak password policy | Medium | S | B1 | Fix | | Open |
 | S6 | MFA is off | Medium | L | B1 | Optional | | Open |
 | S7 | CORS allows any origin | Low | S | | Optional | | Open |
-| M1 | Seek bar can freeze | Low | S | | Fix | | Open |
+| M1 | Seek bar can freeze | Low | S | | Fix | | Done |
 | M2 | Saved position gets overwritten | Low | S | B3 | Fix | | Done |
 | M3 | Unhandled `play()` rejection | Low | S | B3 | Fix | | Done |
 | M4 | `audio.src = ''` on stop | Low | S | B3 | Fix | | Done |
@@ -62,7 +62,8 @@ Last checked: 2026-12-06 against branch `fix-frontend2`. Status values: Open, In
 - **M7 Done, changed by decision.** All files stay visible. `S3Browser.list()` sets `S3Item.isAudio` for the files with an extension from `AUDIO_EXTENSIONS` in `s3.ts` (ignoring the case), and only those can be played. Other files get a 📄 icon, a muted style, and do nothing on click. They are not in the playback queue, so next and previous skip them. `AUDIO_EXTENSIONS` has the formats that browsers play natively: mp3, m4a, aac, ogg, oga, opus, flac, wav and weba. Support for some of them, e.g. flac or opus, depends on the browser, and playing an unsupported file shows an error. Tests in `s3.test.ts` and `app.test.ts`.
 - **C2 Done.** Each row has a `data-key`, and `updatePlayerBar()` toggles the `playing` class on the existing rows instead of rebuilding the list. Test in `app.test.ts` fails on the old code.
 - **C3 Done.** Each row has a `<button>`, disabled for files that cannot be played, so tabbing skips them. The playing row has `aria-current`. Previous, play/pause (follows the state), next, seek bar and volume bar have `aria-label`s. A `:focus-visible` outline is added for all controls. Tests in `app.test.ts` use real keyboard input. Not checked: how the new row styles look in a browser.
-- **Next:** M1.
+- **M1 Done.** `pointerdown` starts seeking, `pointerup` and `pointercancel` end it. On `pointerup` the new position is applied before the bar follows the playback again, so the thumb does not jump. `change` still seeks, for the keyboard. Tests in `app.test.ts`, including a real mouse click and the keyboard. Three of them fail on the old code. Not checked: a real touch drag on a phone.
+- **Next:** the browsing step is finished. Open: sign-out S1-S3, deployment T3, M8, S4, S5, S7, S6, and cleanup C1, C4-C6, T2.
 
 ## Order of work
 

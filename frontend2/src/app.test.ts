@@ -322,6 +322,86 @@ describe('App', () => {
         });
     });
 
+    describe('seek bar', () => {
+        async function mountPaused(): Promise<{ root: HTMLElement; bar: HTMLInputElement }> {
+            // The test track is two seconds long, so 0.5 s is 25 %
+            localStorage.setItem('s3-media-player:state', JSON.stringify({ volume: 1, trackKey: 'a.mp3', currentTime: 0.5, wasPlaying: false }));
+            const auth = new FakeAuthService();
+            auth.loggedIn = true;
+            const s3 = new FakeS3Browser();
+            s3.folders.set('', [fileItem('a.mp3')]);
+            const root = mountApp(auth, s3);
+            await expect.poll(() => root.querySelector('.restore-notice')?.textContent).toMatch(/^Restored/);
+            const bar = root.querySelector('.seek-bar') as HTMLInputElement;
+            expect(Number(bar.value)).toBeCloseTo(25, 0);
+            return { root, bar };
+        }
+        const fire = (bar: HTMLElement, ...types: string[]) => types.forEach((type) => bar.dispatchEvent(
+            type.startsWith('pointer') ? new PointerEvent(type, { bubbles: true }) : new MouseEvent(type, { bubbles: true }),
+        ));
+        /** Plays on to 75 % and reports it like the audio element does. */
+        const advance = () => {
+            lastPlayer.seekToPct(0.75);
+            lastPlayer.onTimeUpdate!();
+        };
+
+        it('follows the playback again after the thumb was clicked without moving it', async () => {
+            const { bar } = await mountPaused();
+
+            fire(bar, 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click');
+            await expect.poll(() => lastPlayer.currentTime).toBeCloseTo(0.5, 1);
+            advance();
+
+            await expect.poll(() => Number(bar.value)).toBeCloseTo(75, 0);
+        });
+
+        it('does not follow the playback while the pointer is down, and seeks when it is released', async () => {
+            const { bar } = await mountPaused();
+
+            fire(bar, 'pointerdown', 'mousedown');
+            bar.value = '50';
+            fire(bar, 'input');
+            advance();
+            expect(Number(bar.value)).toBe(50);
+            fire(bar, 'pointerup', 'mouseup');
+
+            expect(lastPlayer.currentTime).toBeCloseTo(1, 1);
+            expect(Number(bar.value)).toBeCloseTo(50, -1);
+        });
+
+        it('gives up the seek when the pointer is cancelled', async () => {
+            const { bar } = await mountPaused();
+
+            fire(bar, 'pointerdown');
+            bar.value = '90';
+            fire(bar, 'input', 'pointercancel');
+
+            expect(lastPlayer.currentTime).toBeCloseTo(0.5, 1);
+            expect(Number(bar.value)).toBeCloseTo(25, 0);
+        });
+
+        it('seeks to the clicked position, with a real mouse click', async () => {
+            const { bar } = await mountPaused();
+
+            // The middle of the bar, where the thumb is not
+            await userEvent.click(bar);
+
+            await expect.poll(() => lastPlayer.currentTime).toBeCloseTo(1, 0);
+            expect(Number(bar.value)).toBeCloseTo(50, -1);
+            advance();
+            await expect.poll(() => Number(bar.value)).toBeCloseTo(75, 0);
+        });
+
+        it('seeks with the keyboard', async () => {
+            const { bar } = await mountPaused();
+            bar.focus();
+
+            await userEvent.keyboard('{Home}');
+
+            await expect.poll(() => lastPlayer.currentTime).toBeLessThan(0.1);
+        });
+    });
+
     describe('files that cannot be played', () => {
         const file = fileItem;
 
