@@ -14,7 +14,7 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 | B3 | Races between track loads | High | M | T1 | Fix | | Done |
 | B4 | Waiting for `canplay` can hang | High | S | B3 | Fix | | Done |
 | B5 | Next/previous depend on visible folder | High | M | B3 | Fix | | Done |
-| B6 | Listing stops at 1000 entries | Medium | S | | Fix | | Open |
+| B6 | Listing stops at 1000 entries | Medium | S | | Fix | | Done |
 | B7 | Stale listing overwrites newer one | Medium | S | | Fix | | Open |
 | B8 | Listing errors look like empty folders | Medium | S | | Fix | | Open |
 | S1 | Sign-out keeps refresh token valid | Medium | S | | Fix | | Open |
@@ -55,7 +55,8 @@ Last checked: 2026-12-06 against branch `fix-frontend2`. Status values: Open, In
 - **M4 Done.** `stop()` uses `removeAttribute('src')` and `load()`, so no audio error event is raised. The test fails on the old code in Chromium and Firefox.
 - **B2 Done, except the manual check.** `AuthService.getCredentials(minLifetimeMs)` caches credentials and fetches new ones when they would expire too soon. `S3Browser.presignUrl(key)` asks for at least 15 minutes, signs with its own client, uses the smaller of one hour and the credential lifetime, and returns `{ url, expiresAt }`. `AudioPlayer` schedules the refresh from `expiresAt`: 5 minutes before expiry, halfway for short-lived URLs, never sooner than 5 s. On a playback `error` event it replaces the URL and resumes at the same position, at most twice without progress, then calls `onError`, which `app.ts` shows as "Playback failed: …". Tests in `auth.test.ts`, `s3.test.ts` and `player.test.ts`. Still to check manually: a playback session of over one hour on the real deployment.
 - **B5 Done.** `App` keeps a queue with the files of the folder where a track was started. Next, previous and auto-advance follow it, whichever folder is shown. After a reload or sign-in, the folder of the saved track is shown (decision: yes, as suggested) and its files become the queue. Until M7 is done, the queue holds all files, not only audio files. Tests in `app.test.ts` and `s3.test.ts`; three of them fail on the old code.
-- **Next:** the browsing items B6, B7, B8, M7, C2, C3, M1.
+- **B6 Done.** `S3Browser.list()` uses `paginateListObjectsV2` and combines folders and files of all pages. Tests in `s3.test.ts` fake the S3 responses, so they run the real SDK.
+- **Next:** B7, B8, M7, C2, C3, M1.
 
 ## Order of work
 

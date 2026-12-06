@@ -1,4 +1,4 @@
-import { S3Client, ListObjectsV2Command, GetObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, GetObjectCommand, paginateListObjectsV2 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { AuthService } from './auth';
 import config from './config';
@@ -35,29 +35,26 @@ export interface S3Item {
 export class S3Browser {
     constructor(private readonly auth: AuthService) {}
 
-    /** Lists the immediate children of `prefix` (folders and files). */
+    /**
+     * Lists the immediate children of `prefix` (folders and files). S3 returns
+     * at most 1000 entries per request, so this reads all pages.
+     */
     async list(prefix: string): Promise<S3Item[]> {
-        const response = await this.withClient(undefined, ({ client }) => client.send(
-            new ListObjectsV2Command({
-                Bucket: config.mediaBucket,
-                Prefix: prefix,
-                Delimiter: '/',
-            }),
-        ));
+        const folders: S3Item[] = [];
+        const files: S3Item[] = [];
 
-        const folders: S3Item[] = (response.CommonPrefixes ?? []).map((p) => ({
-            key: p.Prefix!,
-            name: basename(p.Prefix!),
-            isFolder: true,
-        }));
-
-        const files: S3Item[] = (response.Contents ?? [])
-            .filter((o) => o.Key !== prefix) // exclude the "directory itself" entry
-            .map((o) => ({
-                key: o.Key!,
-                name: basename(o.Key!),
-                isFolder: false,
-            }));
+        await this.withClient(undefined, async ({ client }) => {
+            const pages = paginateListObjectsV2({ client }, { Bucket: config.mediaBucket, Prefix: prefix, Delimiter: '/' });
+            for await (const page of pages) {
+                for (const p of page.CommonPrefixes ?? []) {
+                    folders.push({ key: p.Prefix!, name: basename(p.Prefix!), isFolder: true });
+                }
+                for (const o of page.Contents ?? []) {
+                    if (o.Key === prefix) continue; // the "directory itself" entry
+                    files.push({ key: o.Key!, name: basename(o.Key!), isFolder: false });
+                }
+            }
+        });
 
         return [...folders, ...files];
     }

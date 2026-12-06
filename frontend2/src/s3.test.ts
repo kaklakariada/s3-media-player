@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { basename, parentPrefix, S3Browser } from './s3';
 import type { AuthService } from './auth';
 
@@ -14,6 +14,55 @@ describe('basename', () => {
     it('returns input for single segment paths', () => {
         expect(basename('track.mp3')).toBe('track.mp3');
         expect(basename('folder/')).toBe('folder');
+    });
+});
+
+describe('S3Browser.list', () => {
+    const page = (content: { folders?: string[]; files?: string[]; next?: string }) => `<?xml version="1.0" encoding="UTF-8"?>
+<ListBucketResult>
+  <IsTruncated>${content.next ? 'true' : 'false'}</IsTruncated>
+  ${content.next ? `<NextContinuationToken>${content.next}</NextContinuationToken>` : ''}
+  ${(content.files ?? []).map((key) => `<Contents><Key>${key}</Key></Contents>`).join('')}
+  ${(content.folders ?? []).map((prefix) => `<CommonPrefixes><Prefix>${prefix}</Prefix></CommonPrefixes>`).join('')}
+</ListBucketResult>`;
+
+    /** Answers the requests to S3 with the given pages, and records their URLs. */
+    function serve(pages: string[]): URL[] {
+        const urls: URL[] = [];
+        vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+            urls.push(new URL(new Request(input, init).url));
+            return new Response(pages.shift()!, { headers: { 'content-type': 'application/xml' } });
+        });
+        return urls;
+    }
+    const auth = {
+        getCredentials: async () => ({ accessKeyId: 'key', secretAccessKey: 'secret' }),
+    } as unknown as AuthService;
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('returns the folders before the files', async () => {
+        serve([page({ files: ['music/a.mp3', 'music/'], folders: ['music/album/'] })]);
+
+        const items = await new S3Browser(auth).list('music/');
+
+        expect(items).toEqual([
+            { key: 'music/album/', name: 'album', isFolder: true },
+            { key: 'music/a.mp3', name: 'a.mp3', isFolder: false },
+        ]);
+    });
+
+    it('combines the entries of all pages', async () => {
+        const urls = serve([
+            page({ files: ['a.mp3'], folders: ['x/'], next: 'token-1' }),
+            page({ files: ['b.mp3'], folders: ['y/'], next: 'token-2' }),
+            page({ files: ['c.mp3'] }),
+        ]);
+
+        const items = await new S3Browser(auth).list('');
+
+        expect(items.map((i) => i.key)).toEqual(['x/', 'y/', 'a.mp3', 'b.mp3', 'c.mp3']);
+        expect(urls.map((u) => u.searchParams.get('continuation-token'))).toEqual([null, 'token-1', 'token-2']);
     });
 });
 
