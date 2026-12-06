@@ -76,7 +76,9 @@ export class AudioPlayer {
     stop(): void {
         this.startGeneration();
         this.audio.pause();
-        this.audio.src = '';
+        // Setting src to '' would raise an error event
+        this.audio.removeAttribute('src');
+        this.audio.load();
         this.currentKey = null;
         this.urlExpiresAt = 0;
         this.onStateChange?.();

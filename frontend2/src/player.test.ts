@@ -148,6 +148,27 @@ describe('AudioPlayer', () => {
         await expect(player.resume()).rejects.toThrow('Blocked');
     });
 
+    it('raises no audio error when stopped', async () => {
+        // Collects the audio element that the player creates
+        const proto = HTMLMediaElement.prototype;
+        const addListener = proto.addEventListener;
+        const elements = new Set<HTMLMediaElement>();
+        vi.spyOn(proto, 'addEventListener').mockImplementation(function (this: HTMLMediaElement, ...args: Parameters<typeof addListener>) {
+            elements.add(this);
+            return addListener.apply(this, args);
+        });
+        const player = new AudioPlayer(s3.asS3Browser());
+        const errors: Event[] = [];
+        elements.forEach((audio) => audio.addEventListener('error', (e) => errors.push(e)));
+        await player.play(KEY);
+
+        player.stop();
+        await new Promise((resolve) => setTimeout(resolve, 200));
+
+        expect(elements.size).toBe(1);
+        expect(errors).toEqual([]);
+    });
+
     describe('races', () => {
         const OTHER = 'music/other.mp3';
         const urlOf = (key: string) => `${AUDIO_URL}?key=${encodeURIComponent(key)}`;
