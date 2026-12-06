@@ -1,10 +1,16 @@
 /** Fakes for the AWS facing services, so that tests need no AWS account. */
 import type { AuthService, LoginResult } from '../auth';
-import type { PresignedUrl, S3Browser, S3Item } from '../s3';
+import { basename, isAudioFile, type PresignedUrl, type S3Browser, type S3Item } from '../s3';
 import silenceUrl from './silence.mp3?url';
 
 /** Two seconds of silence, playable by a real audio element. */
 export const AUDIO_URL: string = silenceUrl;
+
+/** A folder entry of a listing, `key` ends with a slash. */
+export const folderItem = (key: string): S3Item => ({ key, name: basename(key), isFolder: true, isAudio: false });
+
+/** A file entry of a listing. */
+export const fileItem = (key: string): S3Item => ({ key, name: basename(key), isFolder: false, isAudio: isAudioFile(key) });
 
 type PublicMembers<T> = Pick<T, keyof T>;
 

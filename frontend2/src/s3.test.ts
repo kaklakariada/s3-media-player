@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { basename, parentPrefix, S3Browser } from './s3';
+import { basename, isAudioFile, parentPrefix, S3Browser } from './s3';
 import type { AuthService } from './auth';
 
 describe('basename', () => {
@@ -47,9 +47,17 @@ describe('S3Browser.list', () => {
         const items = await new S3Browser(auth).list('music/');
 
         expect(items).toEqual([
-            { key: 'music/album/', name: 'album', isFolder: true },
-            { key: 'music/a.mp3', name: 'a.mp3', isFolder: false },
+            { key: 'music/album/', name: 'album', isFolder: true, isAudio: false },
+            { key: 'music/a.mp3', name: 'a.mp3', isFolder: false, isAudio: true },
         ]);
+    });
+
+    it('lists files that cannot be played too', async () => {
+        serve([page({ files: ['m/cover.jpg', 'm/a.mp3', 'm/notes.txt'], folders: ['m/x/'] })]);
+
+        const items = await new S3Browser(auth).list('m/');
+
+        expect(items.map((i) => [i.key, i.isAudio])).toEqual([['m/x/', false], ['m/cover.jpg', false], ['m/a.mp3', true], ['m/notes.txt', false]]);
     });
 
     it('combines the entries of all pages', async () => {
@@ -63,6 +71,16 @@ describe('S3Browser.list', () => {
 
         expect(items.map((i) => i.key)).toEqual(['x/', 'y/', 'a.mp3', 'b.mp3', 'c.mp3']);
         expect(urls.map((u) => u.searchParams.get('continuation-token'))).toEqual([null, 'token-1', 'token-2']);
+    });
+});
+
+describe('isAudioFile', () => {
+    it.each(['a.mp3', 'music/album/01 Track.mp3', 'LOUD.MP3', 'x.y.Mp3', 'a.m4a', 'a.aac', 'a.ogg', 'a.oga', 'a.opus', 'a.flac', 'a.wav', 'a.weba'])('accepts %s', (key) => {
+        expect(isAudioFile(key)).toBe(true);
+    });
+
+    it.each(['cover.jpg', 'notes.txt', 'video.mp4', 'archive.zip', 'music/album/', 'mp3', 'track.mp3.bak', 'folder.mp3/readme', ''])('rejects %s', (key) => {
+        expect(isAudioFile(key)).toBe(false);
     });
 });
 

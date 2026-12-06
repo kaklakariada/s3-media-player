@@ -313,8 +313,8 @@ export class App {
         }
 
         for (const item of items) {
-            const icon = item.isFolder ? '📁' : '🎵';
-            const li = el('li', { class: item.isFolder ? 'folder' : 'file' });
+            const icon = item.isFolder ? '📁' : (item.isAudio ? '🎵' : '📄');
+            const li = el('li', { class: item.isFolder ? 'folder' : (item.isAudio ? 'file' : 'file other') });
             li.appendChild(el('span', { class: 'icon' }, [icon]));
             li.appendChild(el('span', { class: 'name' }, [item.name]));
 
@@ -324,10 +324,10 @@ export class App {
 
             if (item.isFolder) {
                 li.addEventListener('click', () => void this.navigate(item.key));
-            } else {
+            } else if (item.isAudio) {
                 li.addEventListener('click', () => {
                     // The queue is the folder that the track was picked from
-                    this.queue = this.browserState.items.filter((i) => !i.isFolder);
+                    this.queue = this.audioFiles(this.browserState.items);
                     void this.playItem(item);
                 });
             }
@@ -476,6 +476,11 @@ export class App {
         return trackKey ? parentPrefix(trackKey) : '';
     }
 
+    /** The items that can be played, in the order of the listing. */
+    private audioFiles(items: S3Item[]): S3Item[] {
+        return items.filter((i) => i.isAudio);
+    }
+
     private async playItem(item: S3Item): Promise<void> {
         try {
             await this.player.play(item.key);
@@ -567,7 +572,7 @@ export class App {
 
         // The folder of the track is shown after signing in, see startPrefix()
         if (this.browserState.prefix === parentPrefix(state.trackKey)) {
-            this.queue = this.browserState.items.filter((i) => !i.isFolder);
+            this.queue = this.audioFiles(this.browserState.items);
         }
 
         try {

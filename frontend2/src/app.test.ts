@@ -3,7 +3,7 @@ import { App, fmtTime } from './app';
 import { SessionExpiredError } from './auth';
 import { AudioPlayer } from './player';
 import config from './config';
-import { AUDIO_URL, FakeAuthService, FakeS3Browser } from './test/fakes';
+import { AUDIO_URL, FakeAuthService, FakeS3Browser, fileItem, folderItem } from './test/fakes';
 
 describe('fmtTime', () => {
     it('formats invalid values as 0:00', () => {
@@ -79,7 +79,7 @@ describe('App', () => {
         const auth = new FakeAuthService();
         auth.loggedIn = true;
         const s3 = new FakeS3Browser();
-        s3.folders.set('', [{ key: 'album/', name: 'album', isFolder: true }]);
+        s3.folders.set('', [folderItem('album/')]);
 
         const root = mountApp(auth, s3);
 
@@ -90,7 +90,7 @@ describe('App', () => {
         const auth = new FakeAuthService();
         auth.loggedIn = true;
         const s3 = new FakeS3Browser();
-        s3.folders.set('', [{ key: 'broken.mp3', name: 'broken.mp3', isFolder: false }]);
+        s3.folders.set('', [fileItem('broken.mp3')]);
         s3.presign = async () => `${AUDIO_URL}-missing.mp3`;
         const root = mountApp(auth, s3);
         await expect.poll(() => root.querySelector('.file-list .name')).not.toBeNull();
@@ -139,7 +139,7 @@ describe('App', () => {
             const auth = new FakeAuthService();
             auth.loggedIn = true;
             const s3 = new FakeS3Browser();
-            s3.folders.set('', [{ key: 'album/', name: 'album', isFolder: true }]);
+            s3.folders.set('', [folderItem('album/')]);
             s3.listing = () => Promise.reject(new Error('Network down'));
             const root = mountApp(auth, s3);
 
@@ -173,7 +173,7 @@ describe('App', () => {
             const auth = new FakeAuthService();
             auth.loggedIn = true;
             const s3 = new FakeS3Browser();
-            s3.folders.set('', [{ key: 'album/', name: 'album', isFolder: true }]);
+            s3.folders.set('', [folderItem('album/')]);
             const root = mountApp(auth, s3);
             await expect.poll(() => root.querySelector('.file-list .name')?.textContent).toBe('album');
 
@@ -185,7 +185,7 @@ describe('App', () => {
     });
 
     describe('stale listings', () => {
-        const folder = (name: string) => ({ key: `${name}/`, name, isFolder: true });
+        const folder = (name: string) => folderItem(`${name}/`);
         const names = (root: HTMLElement) => [...root.querySelectorAll('.file-list .name')].map((e) => e.textContent);
         const click = (root: HTMLElement, selector: string, text: string) => {
             ([...root.querySelectorAll(selector)].find((e) => e.textContent === text) as HTMLElement).click();
@@ -196,7 +196,7 @@ describe('App', () => {
             auth.loggedIn = true;
             const s3 = new FakeS3Browser();
             s3.folders.set('', [folder('a'), folder('b')]);
-            s3.folders.set('a/', [{ key: 'a/old.mp3', name: 'old.mp3', isFolder: false }]);
+            s3.folders.set('a/', [fileItem('a/old.mp3')]);
             const root = mountApp(auth, s3);
             await expect.poll(() => names(root)).toEqual(['a', 'b']);
 
@@ -233,13 +233,61 @@ describe('App', () => {
         });
     });
 
+    describe('files that cannot be played', () => {
+        const file = fileItem;
+
+        async function mountAlbum(): Promise<HTMLElement> {
+            const auth = new FakeAuthService();
+            auth.loggedIn = true;
+            const s3 = new FakeS3Browser();
+            s3.folders.set('', [file('a.mp3'), file('cover.jpg'), file('b.mp3'), file('notes.txt')]);
+            vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+            const root = mountApp(auth, s3);
+            await expect.poll(() => root.querySelectorAll('.file-list li').length).toBe(4);
+            return root;
+        }
+        const row = (root: HTMLElement, name: string) =>
+            [...root.querySelectorAll('.file-list li')].find((li) => li.querySelector('.name')?.textContent === name) as HTMLElement;
+
+        it('shows them, marked as not playable', async () => {
+            const root = await mountAlbum();
+
+            expect(row(root, 'cover.jpg').classList.contains('other')).toBe(true);
+            expect(row(root, 'notes.txt').classList.contains('other')).toBe(true);
+            expect(row(root, 'a.mp3').classList.contains('other')).toBe(false);
+        });
+
+        it('does not play them', async () => {
+            const root = await mountAlbum();
+
+            row(root, 'cover.jpg').click();
+            await new Promise((resolve) => setTimeout(resolve, 100));
+
+            expect(lastPlayer.currentTrackKey).toBeNull();
+        });
+
+        it('skips them with next and previous', async () => {
+            const root = await mountAlbum();
+            row(root, 'a.mp3').click();
+            await expect.poll(() => lastPlayer.currentTrackKey).toBe('a.mp3');
+
+            (root.querySelector('button[title=Next]') as HTMLButtonElement).click();
+            await expect.poll(() => lastPlayer.currentTrackKey).toBe('b.mp3');
+            (root.querySelector('button[title=Next]') as HTMLButtonElement).click();
+            await new Promise((resolve) => setTimeout(resolve, 100));
+
+            expect(lastPlayer.currentTrackKey).toBe('b.mp3');
+            (root.querySelector('button[title=Previous]') as HTMLButtonElement).click();
+            await expect.poll(() => lastPlayer.currentTrackKey).toBe('a.mp3');
+        });
+    });
+
     describe('playback queue', () => {
-        const file = (key: string) => ({ key, name: basenameOf(key), isFolder: false });
-        const basenameOf = (key: string) => key.slice(key.lastIndexOf('/') + 1);
+        const file = fileItem;
 
         function libraryWithAlbum(): FakeS3Browser {
             const s3 = new FakeS3Browser();
-            s3.folders.set('', [{ key: 'album/', name: 'album', isFolder: true }, { key: 'other/', name: 'other', isFolder: true }, file('root.mp3')]);
+            s3.folders.set('', [folderItem('album/'), folderItem('other/'), file('root.mp3')]);
             s3.folders.set('album/', [file('album/a.mp3'), file('album/b.mp3'), file('album/c.mp3')]);
             s3.folders.set('other/', [file('other/x.mp3')]);
             return s3;
@@ -327,7 +375,7 @@ describe('App', () => {
         async function signInWithTemporaryPassword(auth: FakeAuthService): Promise<HTMLElement> {
             auth.needsNewPassword = true;
             const s3 = new FakeS3Browser();
-            s3.folders.set('', [{ key: 'album/', name: 'album', isFolder: true }]);
+            s3.folders.set('', [folderItem('album/')]);
             const root = mountApp(auth, s3);
             await expect.poll(() => root.querySelector('#login-form')).not.toBeNull();
             submit(root, { username: 'user', password: 'temporary' });

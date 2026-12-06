@@ -19,10 +19,19 @@ const MAX_URL_LIFETIME_SECONDS = 3600;
  */
 const MIN_URL_LIFETIME_MS = 15 * 60 * 1000;
 
+/**
+ * File extensions (lower case, without the dot) of the audio formats that
+ * browsers play natively. Whether one browser supports a format, e.g. flac
+ * or opus, depends on the browser. Playing an unsupported file shows an error.
+ */
+export const AUDIO_EXTENSIONS = ['mp3', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'flac', 'wav', 'weba'];
+
 export interface S3Item {
     key: string;
     name: string;
     isFolder: boolean;
+    /** A file that the player can play, see isAudioFile(). Always false for folders. */
+    isAudio: boolean;
 }
 
 /**
@@ -36,7 +45,8 @@ export class S3Browser {
     constructor(private readonly auth: AuthService) {}
 
     /**
-     * Lists the immediate children of `prefix` (folders and files). S3 returns
+     * Lists the immediate children of `prefix` (folders and files, also those
+     * that cannot be played, see isAudioFile()). S3 returns
      * at most 1000 entries per request, so this reads all pages.
      */
     async list(prefix: string): Promise<S3Item[]> {
@@ -47,11 +57,11 @@ export class S3Browser {
             const pages = paginateListObjectsV2({ client }, { Bucket: config.mediaBucket, Prefix: prefix, Delimiter: '/' });
             for await (const page of pages) {
                 for (const p of page.CommonPrefixes ?? []) {
-                    folders.push({ key: p.Prefix!, name: basename(p.Prefix!), isFolder: true });
+                    folders.push({ key: p.Prefix!, name: basename(p.Prefix!), isFolder: true, isAudio: false });
                 }
                 for (const o of page.Contents ?? []) {
                     if (o.Key === prefix) continue; // the "directory itself" entry
-                    files.push({ key: o.Key!, name: basename(o.Key!), isFolder: false });
+                    files.push({ key: o.Key!, name: basename(o.Key!), isFolder: false, isAudio: isAudioFile(o.Key!) });
                 }
             }
         });
@@ -92,6 +102,12 @@ export class S3Browser {
             client.destroy();
         }
     }
+}
+
+/** True for the files that the player can play, by extension, ignoring the case. */
+export function isAudioFile(key: string): boolean {
+    const extension = key.slice(key.lastIndexOf('.') + 1).toLowerCase();
+    return key.includes('.') && AUDIO_EXTENSIONS.includes(extension);
 }
 
 /** The folder that contains `key`, as a prefix: 'a/b.mp3' → 'a/', 'b.mp3' → ''. */

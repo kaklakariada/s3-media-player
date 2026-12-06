@@ -212,6 +212,13 @@ p.status {
 
 .file-list li:hover { background: var(--bg-hover); }
 
+.file-list li.other {
+    cursor: default;
+    color: var(--text-muted);
+}
+
+.file-list li.other:hover { background: none; }
+
 .file-list li.playing {
     background: rgba(233, 69, 96, 0.12);
     border-left: 3px solid var(--accent);

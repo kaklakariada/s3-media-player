@@ -30,7 +30,7 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 | M4 | `audio.src = ''` on stop | Low | S | B3 | Fix | | Done |
 | M5 | Blank screen during session restore | Low | S | | Fix | | Done |
 | M6 | Failed login clears username | Low | S | | Fix | | Done |
-| M7 | Non-audio files shown as music | Low | S | | Fix | | Open |
+| M7 | Non-audio files shown as music (changed: shown, but not playable) | Low | S | | Fix | | Done |
 | M8 | No `Cache-Control` on deploy | Low | S | | Fix | | Open |
 | C1 | Split `app.ts` | Style | M | B5, B8 | Optional | | Open |
 | C2 | File list rebuilt on play/pause | Style | S | | Fix | | Open |
@@ -54,12 +54,13 @@ Last checked: 2026-12-06 against branch `fix-frontend2`. Status values: Open, In
 - **M3 Done.** `AudioPlayer.resume()` is async and rejects if the browser blocks playback. The play button shows "Cannot resume playback: …", with no unhandled rejection. Tests in `player.test.ts` and `app.test.ts`.
 - **M4 Done.** `stop()` uses `removeAttribute('src')` and `load()`, so no audio error event is raised. The test fails on the old code in Chromium and Firefox.
 - **B2 Done, except the manual check.** `AuthService.getCredentials(minLifetimeMs)` caches credentials and fetches new ones when they would expire too soon. `S3Browser.presignUrl(key)` asks for at least 15 minutes, signs with its own client, uses the smaller of one hour and the credential lifetime, and returns `{ url, expiresAt }`. `AudioPlayer` schedules the refresh from `expiresAt`: 5 minutes before expiry, halfway for short-lived URLs, never sooner than 5 s. On a playback `error` event it replaces the URL and resumes at the same position, at most twice without progress, then calls `onError`, which `app.ts` shows as "Playback failed: …". Tests in `auth.test.ts`, `s3.test.ts` and `player.test.ts`. Still to check manually: a playback session of over one hour on the real deployment.
-- **B5 Done.** `App` keeps a queue with the files of the folder where a track was started. Next, previous and auto-advance follow it, whichever folder is shown. After a reload or sign-in, the folder of the saved track is shown (decision: yes, as suggested) and its files become the queue. Until M7 is done, the queue holds all files, not only audio files. Tests in `app.test.ts` and `s3.test.ts`; three of them fail on the old code.
+- **B5 Done.** `App` keeps a queue with the files of the folder where a track was started. Next, previous and auto-advance follow it, whichever folder is shown. After a reload or sign-in, the folder of the saved track is shown (decision: yes, as suggested) and its files become the queue. Tests in `app.test.ts` and `s3.test.ts`; three of them fail on the old code.
 - **B6 Done.** `S3Browser.list()` uses `paginateListObjectsV2` and combines folders and files of all pages. Tests in `s3.test.ts` fake the S3 responses, so they run the real SDK.
 - **B2 follow-up.** Only network and source errors replace the URL. Decoding errors, which Firefox reports for a missing audio device, call `onError` at once. Aborted loads are ignored. Found by CI, where the runner has no audio device.
 - **B7 Done.** `App.navigate()` numbers each navigation, and `signOut()` counts as one. Results of older ones are ignored. A listing that arrives after sign-out also no longer restores the saved track. Tests in `app.test.ts` fail on the old code.
 - **B8 Done.** A failed listing shows "Cannot list …: reason" with a Retry button instead of an empty folder. `AuthService` throws `SessionExpiredError` when there is no session or it cannot be refreshed. The app then shows the login form with "Your session has expired" and keeps the saved player state. Network errors stay on the retry path. Tests in `app.test.ts` and `auth.test.ts`.
-- **Next:** M7, C2, C3, M1.
+- **M7 Done, changed by decision.** All files stay visible. `S3Browser.list()` sets `S3Item.isAudio` for the files with an extension from `AUDIO_EXTENSIONS` in `s3.ts` (ignoring the case), and only those can be played. Other files get a 📄 icon, a muted style, and do nothing on click. They are not in the playback queue, so next and previous skip them. `AUDIO_EXTENSIONS` has the formats that browsers play natively: mp3, m4a, aac, ogg, oga, opus, flac, wav and weba. Support for some of them, e.g. flac or opus, depends on the browser, and playing an unsupported file shows an error. Tests in `s3.test.ts` and `app.test.ts`.
+- **Next:** C2, C3, M1.
 
 ## Order of work
 
@@ -184,7 +185,7 @@ Last checked: 2026-12-06 against branch `fix-frontend2`. Status values: Open, In
 | M4 | Use `removeAttribute('src')` and `load()` in `stop()`. | Sign-out raises no audio error. |
 | M5 | Call `render()` at the start of `init()`. | "Loading…" appears during restore. |
 | M6 | Update the error message in place, keeping the username. Separate login errors from restore errors. | Username stays after a wrong password. |
-| M7 | Show only audio extensions (`mp3`, plus any others you store). | Cover images and text files are hidden. |
+| M7 | Play only audio extensions (`mp3`, plus any others you store). Other files stay visible, but are not playable. (Changed from hiding them.) | Cover images and text files cannot be played, and are not in the queue. |
 | M8 | `deploy.js`: upload hashed assets with a long `max-age` and `immutable`, and `index.html` with `no-cache`. | Response headers show both values. |
 
 ## Code style and maintenance
