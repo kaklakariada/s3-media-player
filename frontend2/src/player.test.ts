@@ -109,6 +109,30 @@ describe('AudioPlayer', () => {
         expect(player.isPlaying).toBe(true);
     });
 
+    it('is loading from the request until the track is ready', async () => {
+        let release!: () => void;
+        s3.presign = () => new Promise((resolve) => { release = () => resolve(AUDIO_URL); });
+
+        const playing = player.restore(KEY, 1, false);
+        expect(player.isLoading).toBe(true);
+        release();
+        await playing;
+
+        expect(player.isLoading).toBe(false);
+    });
+
+    it('is not loading after a failed load or stop()', async () => {
+        s3.presign = async () => `${AUDIO_URL}-missing.mp3`;
+        await expect(player.play(KEY)).rejects.toThrow();
+        expect(player.isLoading).toBe(false);
+
+        s3.presign = () => new Promise(() => {});
+        void player.play(KEY);
+        expect(player.isLoading).toBe(true);
+        player.stop();
+        expect(player.isLoading).toBe(false);
+    });
+
     describe('races', () => {
         const OTHER = 'music/other.mp3';
         const urlOf = (key: string) => `${AUDIO_URL}?key=${encodeURIComponent(key)}`;

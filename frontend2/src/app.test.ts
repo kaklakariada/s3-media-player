@@ -94,6 +94,27 @@ describe('App', () => {
         await expect.poll(() => root.querySelector('.visible')?.textContent).toMatch(/^Cannot play broken\.mp3: .+/);
     });
 
+    it('keeps the saved position while the track is still loading', async () => {
+        const stateKey = 's3-media-player:state';
+        localStorage.setItem(stateKey, JSON.stringify({ volume: 1, trackKey: 'a.mp3', currentTime: 1.5, wasPlaying: false }));
+        const auth = new FakeAuthService();
+        auth.loggedIn = true;
+        const s3 = new FakeS3Browser();
+        let release!: () => void;
+        s3.presign = () => new Promise((resolve) => { release = () => resolve(AUDIO_URL); });
+        const root = mountApp(auth, s3);
+        await expect.poll(() => release).toBeDefined();
+
+        // Any change of the player state saves it, here the volume
+        const volume = root.querySelector('.volume-bar') as HTMLInputElement;
+        volume.value = '50';
+        volume.dispatchEvent(new Event('input'));
+
+        const saved = JSON.parse(localStorage.getItem(stateKey)!);
+        expect(saved).toMatchObject({ volume: 0.5, trackKey: 'a.mp3', currentTime: 1.5 });
+        release();
+    });
+
     describe('first login', () => {
         async function signInWithTemporaryPassword(auth: FakeAuthService): Promise<HTMLElement> {
             auth.needsNewPassword = true;

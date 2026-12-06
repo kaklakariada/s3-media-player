@@ -479,12 +479,14 @@ export class App {
 
     private savePlayerState(): void {
         const prev = this.readPersistedState();
+        // While a track loads, its position is 0. Keep the previously saved one.
+        const live = this.player.currentTrackKey !== null && !this.player.isLoading;
 
         const state: PersistedPlayerState = {
             volume: this.player.volume,
-            trackKey: this.player.currentTrackKey ?? prev?.trackKey ?? null,
-            currentTime: this.player.currentTrackKey ? this.player.currentTime : (prev?.currentTime ?? 0),
-            wasPlaying: this.player.currentTrackKey ? this.player.isPlaying : (prev?.wasPlaying ?? false),
+            trackKey: live ? this.player.currentTrackKey : (prev?.trackKey ?? null),
+            currentTime: live ? this.player.currentTime : (prev?.currentTime ?? 0),
+            wasPlaying: live ? this.player.isPlaying : (prev?.wasPlaying ?? false),
         };
 
         this.writePersistedState(state);
