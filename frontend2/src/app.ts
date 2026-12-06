@@ -314,7 +314,7 @@ export class App {
 
         for (const item of items) {
             const icon = item.isFolder ? '📁' : (item.isAudio ? '🎵' : '📄');
-            const li = el('li', { class: item.isFolder ? 'folder' : (item.isAudio ? 'file' : 'file other') });
+            const li = el('li', { class: item.isFolder ? 'folder' : (item.isAudio ? 'file' : 'file other'), 'data-key': item.key });
             li.appendChild(el('span', { class: 'icon' }, [icon]));
             li.appendChild(el('span', { class: 'name' }, [item.name]));
 
@@ -416,10 +416,11 @@ export class App {
         this.trackNameEl.textContent = key ? (key.split('/').pop() ?? key) : 'No track selected';
         this.playPauseBtn.textContent = this.player.isPlaying ? '⏸' : '▶';
 
-        // Refresh the highlight on the file list without a full re-render
-        if (this.view === 'browser' && !this.browserState.loading) {
-            const old = this.mainEl.querySelector('.file-list');
-            if (old) old.replaceWith(this.buildFileList(this.browserState.items));
+        // Move the highlight in the file list, without rebuilding it
+        if (this.view === 'browser') {
+            for (const row of this.mainEl.querySelectorAll('.file-list li[data-key]')) {
+                row.classList.toggle('playing', row.getAttribute('data-key') === key);
+            }
         }
     }
 

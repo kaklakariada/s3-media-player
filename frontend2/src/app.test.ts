@@ -233,6 +233,32 @@ describe('App', () => {
         });
     });
 
+    describe('file list', () => {
+        it('moves the playing highlight without rebuilding the list', async () => {
+            const auth = new FakeAuthService();
+            auth.loggedIn = true;
+            const s3 = new FakeS3Browser();
+            s3.folders.set('', [folderItem('album/'), fileItem('a.mp3'), fileItem('b.mp3')]);
+            vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+            const root = mountApp(auth, s3);
+            await expect.poll(() => root.querySelectorAll('.file-list li').length).toBe(3);
+            const list = root.querySelector('.file-list')!;
+            const rows = [...root.querySelectorAll('.file-list li')] as HTMLElement[];
+            const playing = () => [...root.querySelectorAll('.file-list li.playing .name')].map((e) => e.textContent);
+
+            rows[1]!.click();
+            await expect.poll(playing).toEqual(['a.mp3']);
+            rows[2]!.click();
+            await expect.poll(playing).toEqual(['b.mp3']);
+            lastPlayer.pause();
+            lastPlayer.onStateChange!();
+
+            expect(playing()).toEqual(['b.mp3']);
+            expect(root.querySelector('.file-list')).toBe(list);
+            expect([...root.querySelectorAll('.file-list li')]).toEqual(rows);
+        });
+    });
+
     describe('files that cannot be played', () => {
         const file = fileItem;
 
