@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { basename, S3Browser } from './s3';
+import { basename, parentPrefix, S3Browser } from './s3';
 import type { AuthService } from './auth';
 
 describe('basename', () => {
@@ -14,6 +14,16 @@ describe('basename', () => {
     it('returns input for single segment paths', () => {
         expect(basename('track.mp3')).toBe('track.mp3');
         expect(basename('folder/')).toBe('folder');
+    });
+});
+
+describe('parentPrefix', () => {
+    it('returns the folder of a file', () => {
+        expect(parentPrefix('music/album/track.mp3')).toBe('music/album/');
+    });
+
+    it('returns an empty prefix for files in the root', () => {
+        expect(parentPrefix('track.mp3')).toBe('');
     });
 });
 

@@ -97,6 +97,11 @@ export class S3Browser {
     }
 }
 
+/** The folder that contains `key`, as a prefix: 'a/b.mp3' → 'a/', 'b.mp3' → ''. */
+export function parentPrefix(key: string): string {
+    return key.slice(0, key.lastIndexOf('/') + 1);
+}
+
 export function basename(path: string): string {
     const p = path.endsWith('/') ? path.slice(0, -1) : path;
     return p.slice(p.lastIndexOf('/') + 1);

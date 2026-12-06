@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App, fmtTime } from './app';
 import { AudioPlayer } from './player';
+import config from './config';
 import { AUDIO_URL, FakeAuthService, FakeS3Browser } from './test/fakes';
 
 describe('fmtTime', () => {
@@ -127,6 +128,90 @@ describe('App', () => {
         (root.querySelector('.play-pause') as HTMLButtonElement).click();
 
         await expect.poll(() => root.querySelector('.restore-notice')?.textContent).toBe('Cannot resume playback: Blocked');
+    });
+
+    describe('playback queue', () => {
+        const file = (key: string) => ({ key, name: basenameOf(key), isFolder: false });
+        const basenameOf = (key: string) => key.slice(key.lastIndexOf('/') + 1);
+
+        function libraryWithAlbum(): FakeS3Browser {
+            const s3 = new FakeS3Browser();
+            s3.folders.set('', [{ key: 'album/', name: 'album', isFolder: true }, { key: 'other/', name: 'other', isFolder: true }, file('root.mp3')]);
+            s3.folders.set('album/', [file('album/a.mp3'), file('album/b.mp3'), file('album/c.mp3')]);
+            s3.folders.set('other/', [file('other/x.mp3')]);
+            return s3;
+        }
+        const trackName = (root: HTMLElement) => root.querySelector('.track-name')?.textContent;
+        const click = (root: HTMLElement, selector: string, text: string) => {
+            const element = [...root.querySelectorAll(selector)].find((e) => e.textContent === text);
+            if (!element) throw new Error(`No ${selector} with text ${text}`);
+            (element as HTMLElement).click();
+        };
+        const button = (root: HTMLElement, title: string) => root.querySelector(`button[title=${title}]`) as HTMLButtonElement;
+
+        async function startAlbum(trackFile: string): Promise<HTMLElement> {
+            const auth = new FakeAuthService();
+            auth.loggedIn = true;
+            const root = mountApp(auth, libraryWithAlbum());
+            await expect.poll(() => root.querySelector('.file-list')).not.toBeNull();
+            click(root, '.file-list .name', 'album');
+            await expect.poll(() => [...root.querySelectorAll('.file-list .name')].map((e) => e.textContent)).toContain(trackFile);
+            click(root, '.file-list .name', trackFile);
+            await expect.poll(() => trackName(root)).toBe(trackFile);
+            return root;
+        }
+
+        it('plays the next and previous track of the started folder while browsing elsewhere', async () => {
+            const root = await startAlbum('b.mp3');
+            click(root, '.breadcrumb a', config.mediaBucket);
+            await expect.poll(() => root.querySelector('.file-list .name')?.textContent).toBe('album');
+            click(root, '.file-list .name', 'other');
+            await expect.poll(() => root.querySelector('.file-list .name')?.textContent).toBe('x.mp3');
+
+            button(root, 'Next').click();
+            await expect.poll(() => trackName(root)).toBe('c.mp3');
+            button(root, 'Previous').click();
+            await expect.poll(() => trackName(root)).toBe('b.mp3');
+            button(root, 'Previous').click();
+            await expect.poll(() => trackName(root)).toBe('a.mp3');
+        });
+
+        it('continues with the next track of the started folder at the end of a track', async () => {
+            const root = await startAlbum('a.mp3');
+            click(root, '.breadcrumb a', config.mediaBucket);
+
+            // The test track is two seconds long
+            await expect.poll(() => trackName(root), { timeout: 5000 }).toBe('b.mp3');
+        });
+
+        it('uses the folder of the clicked track after starting another one', async () => {
+            const root = await startAlbum('a.mp3');
+            click(root, '.breadcrumb a', config.mediaBucket);
+            await expect.poll(() => root.querySelector('.file-list .name')?.textContent).toBe('album');
+            click(root, '.file-list .name', 'other');
+            await expect.poll(() => root.querySelector('.file-list .name')?.textContent).toBe('x.mp3');
+            click(root, '.file-list .name', 'x.mp3');
+            await expect.poll(() => trackName(root)).toBe('x.mp3');
+
+            button(root, 'Next').click();
+            await new Promise((resolve) => setTimeout(resolve, 100));
+
+            expect(trackName(root)).toBe('x.mp3');
+        });
+
+        it('shows the folder of the saved track after a reload, and plays on from there', async () => {
+            localStorage.setItem('s3-media-player:state', JSON.stringify({ volume: 1, trackKey: 'album/b.mp3', currentTime: 0.5, wasPlaying: false }));
+            const auth = new FakeAuthService();
+            auth.loggedIn = true;
+            const root = mountApp(auth, libraryWithAlbum());
+
+            await expect.poll(() => trackName(root)).toBe('b.mp3');
+            expect([...root.querySelectorAll('.file-list .name')].map((e) => e.textContent)).toEqual(['a.mp3', 'b.mp3', 'c.mp3']);
+            expect([...root.querySelectorAll('.breadcrumb a')].map((e) => e.textContent)).toEqual([config.mediaBucket, 'album']);
+
+            button(root, 'Next').click();
+            await expect.poll(() => trackName(root)).toBe('c.mp3');
+        });
     });
 
     describe('first login', () => {

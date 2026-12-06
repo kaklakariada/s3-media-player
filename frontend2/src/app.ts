@@ -1,5 +1,5 @@
 import { AuthService } from './auth';
-import { basename, S3Browser, S3Item } from './s3';
+import { basename, parentPrefix, S3Browser, S3Item } from './s3';
 import { AudioPlayer } from './player';
 import config from './config';
 
@@ -44,6 +44,11 @@ export class App {
 
     private view: View = 'loading';
     private browserState: BrowserState = { prefix: '', items: [], loading: false };
+    /**
+     * The files of the folder where the current track was started. Next,
+     * previous and auto-advance follow it, whichever folder is shown.
+     */
+    private queue: S3Item[] = [];
 
     // True while the user holds the seek bar — prevents timeupdate from
     // clobbering their position
@@ -95,7 +100,7 @@ export class App {
         this.render();
         try {
             await this.auth.restoreSession();
-            await this.navigate('');
+            await this.navigate(this.startPrefix());
             await this.restorePlayerState();
             return;
         } catch {
@@ -305,7 +310,11 @@ export class App {
             if (item.isFolder) {
                 li.addEventListener('click', () => void this.navigate(item.key));
             } else {
-                li.addEventListener('click', () => void this.playItem(item));
+                li.addEventListener('click', () => {
+                    // The queue is the folder that the track was picked from
+                    this.queue = this.browserState.items.filter((i) => !i.isFolder);
+                    void this.playItem(item);
+                });
             }
 
             ul.appendChild(li);
@@ -433,8 +442,14 @@ export class App {
 
     /** Shows the bucket root after signing in. */
     private async enterBrowser(): Promise<void> {
-        await this.navigate('');
+        await this.navigate(this.startPrefix());
         await this.restorePlayerState();
+    }
+
+    /** The folder to show after signing in: the one of the saved track, or the root. */
+    private startPrefix(): string {
+        const trackKey = this.readPersistedState()?.trackKey;
+        return trackKey ? parentPrefix(trackKey) : '';
     }
 
     private async playItem(item: S3Item): Promise<void> {
@@ -459,16 +474,16 @@ export class App {
     private adjacentTrack(delta: -1 | 1): S3Item | null {
         const key = this.player.currentTrackKey;
         if (!key) return null;
-        const files = this.browserState.items.filter((i) => !i.isFolder);
-        const idx = files.findIndex((i) => i.key === key);
+        const idx = this.queue.findIndex((i) => i.key === key);
         if (idx === -1) return null;
-        return files[idx + delta] ?? null;
+        return this.queue[idx + delta] ?? null;
     }
 
     private signOut(): void {
         this.savePlayerState();
         void this.auth.logout();
         this.player.stop();
+        this.queue = [];
         this.view = 'login';
         this.render();
     }
@@ -511,6 +526,11 @@ export class App {
         }
 
         if (!state.trackKey) return;
+
+        // The folder of the track is shown after signing in, see startPrefix()
+        if (this.browserState.prefix === parentPrefix(state.trackKey)) {
+            this.queue = this.browserState.items.filter((i) => !i.isFolder);
+        }
 
         try {
             await this.player.restore(state.trackKey, state.currentTime, state.wasPlaying);
