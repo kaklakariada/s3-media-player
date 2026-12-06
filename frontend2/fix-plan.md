@@ -12,7 +12,7 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 | B1 | First login of a new user hangs | High | M | | Fix | | Done |
 | B2 | Presigned URLs expire early | High | M | | Fix | | Open |
 | B3 | Races between track loads | High | M | T1 | Fix | | Done |
-| B4 | Waiting for `canplay` can hang | High | S | B3 | Fix | | Open |
+| B4 | Waiting for `canplay` can hang | High | S | B3 | Fix | | Done |
 | B5 | Next/previous depend on visible folder | High | M | B3 | Fix | | Open |
 | B6 | Listing stops at 1000 entries | Medium | S | | Fix | | Open |
 | B7 | Stale listing overwrites newer one | Medium | S | | Fix | | Open |
@@ -49,7 +49,8 @@ Last checked: 2026-12-06 against branch `fix-frontend2`. Status values: Open, In
 - **B1 Done.** `AuthService.login()` returns `newPasswordRequired`, `completeNewPassword()` is implemented, `app.ts` has a `newPassword` view with confirmation field, policy errors, retry and back to login. Other challenges and required attributes throw a clear error. Covered by tests in `auth.test.ts` and `app.test.ts`. Auth now uses aws-amplify v6 (`ee4a69e`), so the wording of B1, B2, S1 and S2 refers to the old `amazon-cognito-identity-js` code. S1 appears to be partly done, because `logout()` calls Amplify `signOut()`, which revokes the refresh token, but `enableTokenRevocation` in the infrastructure is not checked yet.
 - **M5, M6 Done.** `init()` renders "Loading…" first. The login form updates its error in place, keeping the username and clearing only the password. Restore errors are no longer shown as login errors. Tests in `app.test.ts`.
 - **B3 Done.** `AudioPlayer` has a generation counter, incremented by `loadTrack`, `refreshUrl` and `stop`. Stale loads stop after each `await`, and the `canplay` wait is aborted by a newer generation. `loadTrack` and `refreshUrl` share `loadUrl`. `scheduleRefresh` cancels the old timer first. Seven race tests in `player.test.ts` record every `src` assignment, and all seven fail on the pre-B3 code.
-- **Next:** B4, M2, M3, M4, then B2, then B5.
+- **B4 Done.** `AudioPlayer` waits for `loadedmetadata` instead of `canplay`, rejects on the `error` event or after 30 s, removes its listeners afterwards and is aborted by a newer generation. `app.ts` shows "Cannot play …" or "Cannot restore …" in the notice area. Tests for a missing file, the timeout, recovery and the message. Still to check manually: restore after reload on a phone.
+- **Next:** M2, M3, M4, then B2, then B5.
 
 ## Order of work
 

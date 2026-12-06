@@ -79,6 +79,36 @@ describe('AudioPlayer', () => {
         await expect(player.play(KEY)).rejects.toThrow('Blocked');
     });
 
+    it('rejects when the file does not exist', async () => {
+        s3.presign = async () => `${AUDIO_URL}-missing.mp3`;
+
+        await expect(player.play(KEY)).rejects.toThrow();
+        expect(player.isPlaying).toBe(false);
+    });
+
+    it('rejects when the media does not respond in time', async () => {
+        vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        try {
+            const outcome = player.play(KEY).then(() => 'resolved', (err: Error) => err.message);
+            await vi.advanceTimersByTimeAsync(31_000);
+
+            expect(await outcome).toBe('Timed out while loading the media');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('plays again after a failed load', async () => {
+        s3.presign = async () => `${AUDIO_URL}-missing.mp3`;
+        await expect(player.play(KEY)).rejects.toThrow();
+
+        s3.presign = async () => AUDIO_URL;
+        await player.play(KEY);
+
+        expect(player.isPlaying).toBe(true);
+    });
+
     describe('races', () => {
         const OTHER = 'music/other.mp3';
         const urlOf = (key: string) => `${AUDIO_URL}?key=${encodeURIComponent(key)}`;
@@ -211,8 +241,7 @@ describe('AudioPlayer', () => {
         });
     });
 
-    // Known bug B4 in fix-plan.md: play() never settles. Change to `it` when fixed.
-    it.fails('rejects when the media cannot be loaded', async () => {
+    it('rejects when the media cannot be loaded', async () => {
         s3.presign = async () => 'data:audio/mpeg;base64,AAAA';
 
         const outcome = await Promise.race([

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App, fmtTime } from './app';
 import { AudioPlayer } from './player';
-import { FakeAuthService, FakeS3Browser } from './test/fakes';
+import { AUDIO_URL, FakeAuthService, FakeS3Browser } from './test/fakes';
 
 describe('fmtTime', () => {
     it('formats invalid values as 0:00', () => {
@@ -78,6 +78,20 @@ describe('App', () => {
         const root = mountApp(auth, s3);
 
         await expect.poll(() => root.querySelector('.file-list .name')?.textContent).toBe('album');
+    });
+
+    it('shows a message when a track cannot be played', async () => {
+        const auth = new FakeAuthService();
+        auth.loggedIn = true;
+        const s3 = new FakeS3Browser();
+        s3.folders.set('', [{ key: 'broken.mp3', name: 'broken.mp3', isFolder: false }]);
+        s3.presign = async () => `${AUDIO_URL}-missing.mp3`;
+        const root = mountApp(auth, s3);
+        await expect.poll(() => root.querySelector('.file-list .name')).not.toBeNull();
+
+        (root.querySelector('.file-list .name') as HTMLElement).click();
+
+        await expect.poll(() => root.querySelector('.visible')?.textContent).toMatch(/^Cannot play broken\.mp3: .+/);
     });
 
     describe('first login', () => {

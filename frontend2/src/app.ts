@@ -1,5 +1,5 @@
 import { AuthService } from './auth';
-import { S3Browser, S3Item } from './s3';
+import { basename, S3Browser, S3Item } from './s3';
 import { AudioPlayer } from './player';
 import config from './config';
 
@@ -433,6 +433,7 @@ export class App {
             await this.player.play(item.key);
         } catch (err) {
             console.error('[App] Playback failed', err);
+            this.showRestoreNotice(`Cannot play ${item.name}: ${errorMessage(err)}`);
         }
     }
 
@@ -521,6 +522,7 @@ export class App {
             }
 
             console.error('[App] Failed to restore playback state', err);
+            this.showRestoreNotice(`Cannot restore ${basename(state.trackKey)}: ${errorMessage(err)}`);
         }
     }
 
@@ -586,4 +588,9 @@ export function fmtTime(seconds: number): string {
     }
 
     return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
+/** The message of a thrown value, for showing to the user. */
+function errorMessage(err: unknown): string {
+    return err instanceof Error && err.message ? err.message : String(err);
 }

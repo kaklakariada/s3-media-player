@@ -3,6 +3,9 @@ import { S3Browser } from './s3';
 /** Presigned URL validity. Keep ≥ 2× REFRESH_BEFORE_EXPIRY_MS. */
 const URL_EXPIRES_SECONDS = 3600; // 1 hour
 
+/** How long to wait for the audio element to load a track. */
+const LOAD_TIMEOUT_MS = 30_000;
+
 /**
  * How long before URL expiry we fetch a replacement.
  * 5 minutes gives plenty of time even on slow connections.
@@ -149,7 +152,7 @@ export class AudioPlayer {
         this.audio.src = url;
         this.audio.load();
 
-        if (!(await this.waitForCanPlay())) return;
+        if (!(await this.waitForMetadata())) return;
 
         if (Number.isFinite(atSeconds) && atSeconds > 0) {
             this.audio.currentTime = atSeconds;
@@ -164,16 +167,26 @@ export class AudioPlayer {
         this.onStateChange?.();
     }
 
-    /** Resolves to false if a newer generation aborted the wait. */
-    private waitForCanPlay(): Promise<boolean> {
-        return new Promise<boolean>((resolve) => {
-            const finish = (ready: boolean) => {
-                this.audio.removeEventListener('canplay', onReady);
+    /**
+     * Waits until the audio element knows the duration, so that seeking works.
+     * Resolves to false if a newer generation aborted the wait. Rejects if the
+     * media cannot be loaded or does not respond in time.
+     */
+    private waitForMetadata(): Promise<boolean> {
+        return new Promise<boolean>((resolve, reject) => {
+            const timer = setTimeout(() => finish(new Error('Timed out while loading the media')), LOAD_TIMEOUT_MS);
+            const finish = (result: boolean | Error) => {
+                clearTimeout(timer);
+                this.audio.removeEventListener('loadedmetadata', onReady);
+                this.audio.removeEventListener('error', onError);
                 this.abortWait = null;
-                resolve(ready);
+                if (result instanceof Error) reject(result);
+                else resolve(result);
             };
             const onReady = () => finish(true);
-            this.audio.addEventListener('canplay', onReady);
+            const onError = () => finish(new Error(this.audio.error?.message || 'The media could not be loaded'));
+            this.audio.addEventListener('loadedmetadata', onReady);
+            this.audio.addEventListener('error', onError);
             this.abortWait = () => finish(false);
         });
     }
