@@ -27,6 +27,9 @@ export class AudioPlayer {
     private currentKey: string | null = null;
     private refreshTimer: ReturnType<typeof setTimeout> | null = null;
     private urlExpiresAt = 0;
+    /** Incremented by every load, refresh and stop, see startGeneration(). */
+    private generation = 0;
+    private abortWait: (() => void) | null = null;
 
     // Callbacks wired by the UI layer
     onStateChange: (() => void) | null = null;
@@ -67,7 +70,7 @@ export class AudioPlayer {
     }
 
     stop(): void {
-        this.cancelRefreshTimer();
+        this.startGeneration();
         this.audio.pause();
         this.audio.src = '';
         this.currentKey = null;
@@ -114,23 +117,39 @@ export class AudioPlayer {
     // Presigned URL refresh
     // -------------------------------------------------------------------------
 
-    private async loadTrack(key: string, atSeconds: number, autoplay: boolean): Promise<void> {
+    /**
+     * Starts a new generation, which makes every running load or refresh
+     * stale. They notice after their next await and stop without touching
+     * the audio element.
+     */
+    private startGeneration(): number {
+        this.generation++;
+        this.abortWait?.();
         this.cancelRefreshTimer();
+        return this.generation;
+    }
+
+    private async loadTrack(key: string, atSeconds: number, autoplay: boolean): Promise<void> {
+        const generation = this.startGeneration();
         this.currentKey = key;
 
         const url = await this.s3.presignUrl(key, URL_EXPIRES_SECONDS);
+        if (generation !== this.generation) return;
+
+        await this.loadUrl(url, atSeconds, autoplay, generation);
+    }
+
+    /**
+     * Sets the audio source and optionally resumes playback at `atSeconds`.
+     * Returns without effect if a newer load or stop() made `generation` stale.
+     */
+    private async loadUrl(url: string, atSeconds: number, autoplay: boolean, generation: number): Promise<void> {
         this.urlExpiresAt = Date.now() + URL_EXPIRES_SECONDS * 1000;
 
         this.audio.src = url;
         this.audio.load();
 
-        await new Promise<void>((resolve) => {
-            const onReady = () => {
-                this.audio.removeEventListener('canplay', onReady);
-                resolve();
-            };
-            this.audio.addEventListener('canplay', onReady);
-        });
+        if (!(await this.waitForCanPlay())) return;
 
         if (Number.isFinite(atSeconds) && atSeconds > 0) {
             this.audio.currentTime = atSeconds;
@@ -138,13 +157,29 @@ export class AudioPlayer {
 
         if (autoplay) {
             await this.audio.play();
+            if (generation !== this.generation) return;
         }
 
         this.scheduleRefresh();
         this.onStateChange?.();
     }
 
+    /** Resolves to false if a newer generation aborted the wait. */
+    private waitForCanPlay(): Promise<boolean> {
+        return new Promise<boolean>((resolve) => {
+            const finish = (ready: boolean) => {
+                this.audio.removeEventListener('canplay', onReady);
+                this.abortWait = null;
+                resolve(ready);
+            };
+            const onReady = () => finish(true);
+            this.audio.addEventListener('canplay', onReady);
+            this.abortWait = () => finish(false);
+        });
+    }
+
     private scheduleRefresh(): void {
+        this.cancelRefreshTimer();
         const msUntilRefresh = this.urlExpiresAt - Date.now() - REFRESH_BEFORE_EXPIRY_MS;
         if (msUntilRefresh <= 0) {
             void this.refreshUrl();
@@ -155,35 +190,24 @@ export class AudioPlayer {
 
     private async refreshUrl(): Promise<void> {
         this.refreshTimer = null;
-        if (!this.currentKey) return;
+        const key = this.currentKey;
+        if (!key) return;
+        const generation = this.startGeneration();
 
-        console.log('[AudioPlayer] Refreshing presigned URL for', this.currentKey);
+        console.log('[AudioPlayer] Refreshing presigned URL for', key);
 
         const wasPlaying = this.isPlaying;
         const savedTime = this.audio.currentTime;
 
         try {
-            const newUrl = await this.s3.presignUrl(this.currentKey, URL_EXPIRES_SECONDS);
-            this.urlExpiresAt = Date.now() + URL_EXPIRES_SECONDS * 1000;
+            const newUrl = await this.s3.presignUrl(key, URL_EXPIRES_SECONDS);
+            if (generation !== this.generation) return;
 
             // Swap URL while preserving playback position.
             // The browser will briefly buffer before resuming.
-            this.audio.src = newUrl;
-            this.audio.load();
-
-            await new Promise<void>((resolve) => {
-                const onReady = () => {
-                    this.audio.removeEventListener('canplay', onReady);
-                    resolve();
-                };
-                this.audio.addEventListener('canplay', onReady);
-            });
-
-            this.audio.currentTime = savedTime;
-            if (wasPlaying) await this.audio.play();
-
-            this.scheduleRefresh();
+            await this.loadUrl(newUrl, savedTime, wasPlaying, generation);
         } catch (err) {
+            if (generation !== this.generation) return;
             console.error('[AudioPlayer] URL refresh failed', err);
             // Retry in 30 s rather than leaving the player stalled
             this.refreshTimer = setTimeout(() => void this.refreshUrl(), 30_000);
