@@ -34,7 +34,7 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 | M8 | No `Cache-Control` on deploy | Low | S | | Fix | | Open |
 | C1 | Split `app.ts` | Style | M | B5, B8 | Optional | | Open |
 | C2 | File list rebuilt on play/pause | Style | S | | Fix | | Done |
-| C3 | Not usable by keyboard | Medium | S | | Fix | | Open |
+| C3 | Not usable by keyboard | Medium | S | | Fix | | Done |
 | C4 | Leftover code | Style | S | | Optional | | Open |
 | C5 | Stricter linting | Style | S | | Optional | | Open |
 | C6 | README corrections | Docs | S | | Fix | | Open |
@@ -61,7 +61,8 @@ Last checked: 2026-12-06 against branch `fix-frontend2`. Status values: Open, In
 - **B8 Done.** A failed listing shows "Cannot list …: reason" with a Retry button instead of an empty folder. `AuthService` throws `SessionExpiredError` when there is no session or it cannot be refreshed. The app then shows the login form with "Your session has expired" and keeps the saved player state. Network errors stay on the retry path. Tests in `app.test.ts` and `auth.test.ts`.
 - **M7 Done, changed by decision.** All files stay visible. `S3Browser.list()` sets `S3Item.isAudio` for the files with an extension from `AUDIO_EXTENSIONS` in `s3.ts` (ignoring the case), and only those can be played. Other files get a 📄 icon, a muted style, and do nothing on click. They are not in the playback queue, so next and previous skip them. `AUDIO_EXTENSIONS` has the formats that browsers play natively: mp3, m4a, aac, ogg, oga, opus, flac, wav and weba. Support for some of them, e.g. flac or opus, depends on the browser, and playing an unsupported file shows an error. Tests in `s3.test.ts` and `app.test.ts`.
 - **C2 Done.** Each row has a `data-key`, and `updatePlayerBar()` toggles the `playing` class on the existing rows instead of rebuilding the list. Test in `app.test.ts` fails on the old code.
-- **Next:** C3, M1.
+- **C3 Done.** Each row has a `<button>`, disabled for files that cannot be played, so tabbing skips them. The playing row has `aria-current`. Previous, play/pause (follows the state), next, seek bar and volume bar have `aria-label`s. A `:focus-visible` outline is added for all controls. Tests in `app.test.ts` use real keyboard input. Not checked: how the new row styles look in a browser.
+- **Next:** M1.
 
 ## Order of work
 

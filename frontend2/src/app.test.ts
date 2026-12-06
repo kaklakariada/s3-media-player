@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { App, fmtTime } from './app';
 import { SessionExpiredError } from './auth';
 import { AudioPlayer } from './player';
@@ -32,6 +33,7 @@ describe('App', () => {
     });
 
     let lastPlayer: AudioPlayer;
+    const rowButton = (li: Element) => li.querySelector('button') as HTMLButtonElement;
 
     function mountApp(auth: FakeAuthService, s3: FakeS3Browser): HTMLElement {
         const root = document.body.appendChild(document.createElement('div'));
@@ -246,9 +248,9 @@ describe('App', () => {
             const rows = [...root.querySelectorAll('.file-list li')] as HTMLElement[];
             const playing = () => [...root.querySelectorAll('.file-list li.playing .name')].map((e) => e.textContent);
 
-            rows[1]!.click();
+            rowButton(rows[1]!).click();
             await expect.poll(playing).toEqual(['a.mp3']);
-            rows[2]!.click();
+            rowButton(rows[2]!).click();
             await expect.poll(playing).toEqual(['b.mp3']);
             lastPlayer.pause();
             lastPlayer.onStateChange!();
@@ -256,6 +258,67 @@ describe('App', () => {
             expect(playing()).toEqual(['b.mp3']);
             expect(root.querySelector('.file-list')).toBe(list);
             expect([...root.querySelectorAll('.file-list li')]).toEqual(rows);
+        });
+    });
+
+    describe('keyboard and screen readers', () => {
+        async function mountLibrary(): Promise<HTMLElement> {
+            const auth = new FakeAuthService();
+            auth.loggedIn = true;
+            const s3 = new FakeS3Browser();
+            s3.folders.set('', [folderItem('album/'), fileItem('a.mp3'), fileItem('cover.jpg')]);
+            s3.folders.set('album/', [fileItem('album/b.mp3')]);
+            vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+            const root = mountApp(auth, s3);
+            await expect.poll(() => root.querySelectorAll('.file-list li').length).toBe(3);
+            return root;
+        }
+        const rows = (root: HTMLElement) => [...root.querySelectorAll('.file-list li')];
+
+        it('puts a button in every row, disabled for files that cannot be played', async () => {
+            const root = await mountLibrary();
+
+            expect(rows(root).map((li) => [li.querySelector('.name')?.textContent, rowButton(li).disabled])).toEqual([
+                ['album', false], ['a.mp3', false], ['cover.jpg', true],
+            ]);
+        });
+
+        it('opens folders and plays tracks with the keyboard', async () => {
+            const root = await mountLibrary();
+
+            rowButton(rows(root)[1]!).focus();
+            await userEvent.keyboard('{Enter}');
+            await expect.poll(() => lastPlayer.currentTrackKey).toBe('a.mp3');
+
+            rowButton(rows(root)[0]!).focus();
+            await userEvent.keyboard('{Enter}');
+            await expect.poll(() => root.querySelector('.file-list .name')?.textContent).toBe('b.mp3');
+        });
+
+        it('skips files that cannot be played when tabbing through the list', async () => {
+            const root = await mountLibrary();
+            rowButton(rows(root)[1]!).focus();
+
+            await userEvent.tab();
+
+            expect(document.activeElement).not.toBe(rowButton(rows(root)[2]!));
+            expect(rows(root).some((li) => li.contains(document.activeElement) && li.querySelector('.name')?.textContent === 'cover.jpg')).toBe(false);
+        });
+
+        it('names all controls of the player bar, and the play button follows the state', async () => {
+            const root = await mountLibrary();
+            const controls = [...root.querySelectorAll('#player-bar button, #player-bar input')];
+
+            expect(controls.map((c) => c.getAttribute('aria-label'))).toEqual(['Previous track', 'Play', 'Next track', 'Seek', 'Volume']);
+
+            rowButton(rows(root)[1]!).click();
+            await expect.poll(() => lastPlayer.currentTrackKey).toBe('a.mp3');
+            vi.spyOn(HTMLMediaElement.prototype, 'paused', 'get').mockReturnValue(false);
+            lastPlayer.onStateChange!();
+
+            expect(root.querySelector('.play-pause')?.getAttribute('aria-label')).toBe('Pause');
+            expect(rows(root)[1]!.getAttribute('aria-current')).toBe('true');
+            expect(rows(root)[0]!.hasAttribute('aria-current')).toBe(false);
         });
     });
 
@@ -286,7 +349,7 @@ describe('App', () => {
         it('does not play them', async () => {
             const root = await mountAlbum();
 
-            row(root, 'cover.jpg').click();
+            rowButton(row(root, 'cover.jpg')).click();
             await new Promise((resolve) => setTimeout(resolve, 100));
 
             expect(lastPlayer.currentTrackKey).toBeNull();
@@ -294,16 +357,16 @@ describe('App', () => {
 
         it('skips them with next and previous', async () => {
             const root = await mountAlbum();
-            row(root, 'a.mp3').click();
+            rowButton(row(root, 'a.mp3')).click();
             await expect.poll(() => lastPlayer.currentTrackKey).toBe('a.mp3');
 
-            (root.querySelector('button[title=Next]') as HTMLButtonElement).click();
+            (root.querySelector('button[aria-label="Next track"]') as HTMLButtonElement).click();
             await expect.poll(() => lastPlayer.currentTrackKey).toBe('b.mp3');
-            (root.querySelector('button[title=Next]') as HTMLButtonElement).click();
+            (root.querySelector('button[aria-label="Next track"]') as HTMLButtonElement).click();
             await new Promise((resolve) => setTimeout(resolve, 100));
 
             expect(lastPlayer.currentTrackKey).toBe('b.mp3');
-            (root.querySelector('button[title=Previous]') as HTMLButtonElement).click();
+            (root.querySelector('button[aria-label="Previous track"]') as HTMLButtonElement).click();
             await expect.poll(() => lastPlayer.currentTrackKey).toBe('a.mp3');
         });
     });
@@ -329,7 +392,7 @@ describe('App', () => {
             vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
         });
 
-        const button = (root: HTMLElement, title: string) => root.querySelector(`button[title=${title}]`) as HTMLButtonElement;
+        const button = (root: HTMLElement, label: string) => root.querySelector(`button[aria-label="${label} track"]`) as HTMLButtonElement;
 
         async function startAlbum(trackFile: string): Promise<HTMLElement> {
             const auth = new FakeAuthService();

@@ -200,11 +200,6 @@ p.status {
 }
 
 .file-list li {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 10px 20px;
-    cursor: pointer;
     border-bottom: 1px solid var(--border);
     transition: background 0.15s;
     user-select: none;
@@ -212,17 +207,45 @@ p.status {
 
 .file-list li:hover { background: var(--bg-hover); }
 
-.file-list li.other {
-    cursor: default;
-    color: var(--text-muted);
+.file-list .row-btn {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 10px 20px;
+    background: none;
+    border: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
 }
 
+.file-list li.other { color: var(--text-muted); }
+
 .file-list li.other:hover { background: none; }
+
+.file-list li.other .row-btn {
+    color: var(--text-muted);
+    cursor: default;
+}
 
 .file-list li.playing {
     background: rgba(233, 69, 96, 0.12);
     border-left: 3px solid var(--accent);
-    padding-left: 17px;
+}
+
+.file-list li.playing .row-btn { padding-left: 17px; }
+
+/* Visible focus for keyboard users */
+:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.file-list .row-btn:focus-visible {
+    outline-offset: -2px;
+    background: var(--bg-hover);
 }
 
 .file-list li.empty {

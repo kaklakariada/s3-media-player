@@ -315,21 +315,28 @@ export class App {
         for (const item of items) {
             const icon = item.isFolder ? '📁' : (item.isAudio ? '🎵' : '📄');
             const li = el('li', { class: item.isFolder ? 'folder' : (item.isAudio ? 'file' : 'file other'), 'data-key': item.key });
-            li.appendChild(el('span', { class: 'icon' }, [icon]));
-            li.appendChild(el('span', { class: 'name' }, [item.name]));
+            // A button makes the row reachable and usable by keyboard. Files that cannot be played are disabled.
+            const button = el('button', { type: 'button', class: 'row-btn' }, [
+                el('span', { class: 'icon', 'aria-hidden': 'true' }, [icon]),
+                el('span', { class: 'name' }, [item.name]),
+            ]);
+            li.appendChild(button);
 
             if (this.player.currentTrackKey === item.key) {
                 li.classList.add('playing');
+                li.setAttribute('aria-current', 'true');
             }
 
             if (item.isFolder) {
-                li.addEventListener('click', () => void this.navigate(item.key));
+                button.addEventListener('click', () => void this.navigate(item.key));
             } else if (item.isAudio) {
-                li.addEventListener('click', () => {
+                button.addEventListener('click', () => {
                     // The queue is the folder that the track was picked from
                     this.queue = this.audioFiles(this.browserState.items);
                     void this.playItem(item);
                 });
+            } else {
+                button.disabled = true;
             }
 
             ul.appendChild(li);
@@ -348,10 +355,10 @@ export class App {
 
         this.trackNameEl = el('span', { class: 'track-name' }, ['No track selected']);
 
-        const prevBtn = el('button', { class: 'ctrl-btn', title: 'Previous' }, ['⏮']) as HTMLButtonElement;
+        const prevBtn = el('button', { class: 'ctrl-btn', title: 'Previous', 'aria-label': 'Previous track' }, ['⏮']) as HTMLButtonElement;
         prevBtn.addEventListener('click', () => this.playPrev());
 
-        this.playPauseBtn = el('button', { class: 'ctrl-btn play-pause' }, ['▶']) as HTMLButtonElement;
+        this.playPauseBtn = el('button', { class: 'ctrl-btn play-pause', title: 'Play', 'aria-label': 'Play' }, ['▶']) as HTMLButtonElement;
         this.playPauseBtn.addEventListener('click', () => {
             if (this.player.isPlaying) this.player.pause();
             else {
@@ -362,10 +369,10 @@ export class App {
             }
         });
 
-        const nextBtn = el('button', { class: 'ctrl-btn', title: 'Next' }, ['⏭']) as HTMLButtonElement;
+        const nextBtn = el('button', { class: 'ctrl-btn', title: 'Next', 'aria-label': 'Next track' }, ['⏭']) as HTMLButtonElement;
         nextBtn.addEventListener('click', () => this.playNext());
 
-        this.seekBar = el('input', { type: 'range', class: 'seek-bar', min: '0', max: '100', value: '0', step: '0.1' }) as HTMLInputElement;
+        this.seekBar = el('input', { type: 'range', class: 'seek-bar', min: '0', max: '100', value: '0', step: '0.1', title: 'Seek', 'aria-label': 'Seek' }) as HTMLInputElement;
         this.seekBar.addEventListener('mousedown', () => { this.isSeeking = true; });
         this.seekBar.addEventListener('touchstart', () => { this.isSeeking = true; });
         this.seekBar.addEventListener('change', () => {
@@ -414,12 +421,18 @@ export class App {
     private updatePlayerBar(): void {
         const key = this.player.currentTrackKey;
         this.trackNameEl.textContent = key ? (key.split('/').pop() ?? key) : 'No track selected';
-        this.playPauseBtn.textContent = this.player.isPlaying ? '⏸' : '▶';
+        const playing = this.player.isPlaying;
+        this.playPauseBtn.textContent = playing ? '⏸' : '▶';
+        this.playPauseBtn.title = playing ? 'Pause' : 'Play';
+        this.playPauseBtn.setAttribute('aria-label', this.playPauseBtn.title);
 
         // Move the highlight in the file list, without rebuilding it
         if (this.view === 'browser') {
             for (const row of this.mainEl.querySelectorAll('.file-list li[data-key]')) {
-                row.classList.toggle('playing', row.getAttribute('data-key') === key);
+                const playing = row.getAttribute('data-key') === key;
+                row.classList.toggle('playing', playing);
+                if (playing) row.setAttribute('aria-current', 'true');
+                else row.removeAttribute('aria-current');
             }
         }
     }
