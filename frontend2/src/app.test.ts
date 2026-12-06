@@ -133,6 +133,55 @@ describe('App', () => {
         await expect.poll(() => root.querySelector('.restore-notice')?.textContent).toBe('Cannot resume playback: Blocked');
     });
 
+    describe('stale listings', () => {
+        const folder = (name: string) => ({ key: `${name}/`, name, isFolder: true });
+        const names = (root: HTMLElement) => [...root.querySelectorAll('.file-list .name')].map((e) => e.textContent);
+        const click = (root: HTMLElement, selector: string, text: string) => {
+            ([...root.querySelectorAll(selector)].find((e) => e.textContent === text) as HTMLElement).click();
+        };
+
+        it('shows the latest folder when listings arrive out of order', async () => {
+            const auth = new FakeAuthService();
+            auth.loggedIn = true;
+            const s3 = new FakeS3Browser();
+            s3.folders.set('', [folder('a'), folder('b')]);
+            s3.folders.set('a/', [{ key: 'a/old.mp3', name: 'old.mp3', isFolder: false }]);
+            const root = mountApp(auth, s3);
+            await expect.poll(() => names(root)).toEqual(['a', 'b']);
+
+            // Open a/ and go back to the root before a/ has been listed
+            const release = new Map<string, () => void>();
+            s3.listing = (prefix) => new Promise((resolve) => release.set(prefix, () => resolve(s3.folders.get(prefix) ?? [])));
+            click(root, '.file-list .name', 'a');
+            click(root, '.breadcrumb a', config.mediaBucket);
+            release.get('')!();
+            await expect.poll(() => names(root)).toEqual(['a', 'b']);
+            release.get('a/')!();
+            await new Promise((resolve) => setTimeout(resolve, 100));
+
+            expect(names(root)).toEqual(['a', 'b']);
+            expect([...root.querySelectorAll('.breadcrumb a')].map((e) => e.textContent)).toEqual([config.mediaBucket]);
+        });
+
+        it('ignores a listing that arrives after signing out', async () => {
+            localStorage.setItem('s3-media-player:state', JSON.stringify({ volume: 1, trackKey: 'a.mp3', currentTime: 0, wasPlaying: false }));
+            const auth = new FakeAuthService();
+            auth.loggedIn = true;
+            const s3 = new FakeS3Browser();
+            let release!: () => void;
+            s3.listing = () => new Promise((resolve) => { release = () => resolve([folder('a')]); });
+            const root = mountApp(auth, s3);
+            await expect.poll(() => root.querySelector('.sign-out-btn')).not.toBeNull();
+
+            (root.querySelector('.sign-out-btn') as HTMLButtonElement).click();
+            release();
+            await new Promise((resolve) => setTimeout(resolve, 100));
+
+            expect(root.querySelector('#login-form')).not.toBeNull();
+            expect(lastPlayer.currentTrackKey).toBeNull();
+        });
+    });
+
     describe('playback queue', () => {
         const file = (key: string) => ({ key, name: basenameOf(key), isFolder: false });
         const basenameOf = (key: string) => key.slice(key.lastIndexOf('/') + 1);

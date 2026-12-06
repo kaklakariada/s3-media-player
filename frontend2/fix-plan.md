@@ -15,7 +15,7 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 | B4 | Waiting for `canplay` can hang | High | S | B3 | Fix | | Done |
 | B5 | Next/previous depend on visible folder | High | M | B3 | Fix | | Done |
 | B6 | Listing stops at 1000 entries | Medium | S | | Fix | | Done |
-| B7 | Stale listing overwrites newer one | Medium | S | | Fix | | Open |
+| B7 | Stale listing overwrites newer one | Medium | S | | Fix | | Done |
 | B8 | Listing errors look like empty folders | Medium | S | | Fix | | Open |
 | S1 | Sign-out keeps refresh token valid | Medium | S | | Fix | | Open |
 | S2 | S3 client keeps credentials after sign-out | Low | S | | Fix (cheap) | | Open |
@@ -57,7 +57,8 @@ Last checked: 2026-12-06 against branch `fix-frontend2`. Status values: Open, In
 - **B5 Done.** `App` keeps a queue with the files of the folder where a track was started. Next, previous and auto-advance follow it, whichever folder is shown. After a reload or sign-in, the folder of the saved track is shown (decision: yes, as suggested) and its files become the queue. Until M7 is done, the queue holds all files, not only audio files. Tests in `app.test.ts` and `s3.test.ts`; three of them fail on the old code.
 - **B6 Done.** `S3Browser.list()` uses `paginateListObjectsV2` and combines folders and files of all pages. Tests in `s3.test.ts` fake the S3 responses, so they run the real SDK.
 - **B2 follow-up.** Only network and source errors replace the URL. Decoding errors, which Firefox reports for a missing audio device, call `onError` at once. Aborted loads are ignored. Found by CI, where the runner has no audio device.
-- **Next:** B7, B8, M7, C2, C3, M1.
+- **B7 Done.** `App.navigate()` numbers each navigation, and `signOut()` counts as one. Results of older ones are ignored. A listing that arrives after sign-out also no longer restores the saved track. Tests in `app.test.ts` fail on the old code.
+- **Next:** B8, M7, C2, C3, M1.
 
 ## Order of work
 

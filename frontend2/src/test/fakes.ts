@@ -15,8 +15,11 @@ export class FakeS3Browser implements PublicMembers<S3Browser> {
     /** Replace to delay or fail presigning, or to return a different URL. */
     presign: (key: string) => Promise<string> = async () => AUDIO_URL;
 
-    async list(prefix: string): Promise<S3Item[]> {
-        return this.folders.get(prefix) ?? [];
+    /** Replace to delay or fail listings. By default it returns `folders`. */
+    listing: (prefix: string) => Promise<S3Item[]> = async (prefix) => this.folders.get(prefix) ?? [];
+
+    list(prefix: string): Promise<S3Item[]> {
+        return this.listing(prefix);
     }
 
     /** Validity of the presigned URLs. */

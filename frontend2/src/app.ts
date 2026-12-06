@@ -49,6 +49,8 @@ export class App {
      * previous and auto-advance follow it, whichever folder is shown.
      */
     private queue: S3Item[] = [];
+    /** Counts navigations and sign-outs, so that results of older ones are ignored. */
+    private navigationId = 0;
 
     // True while the user holds the seek bar — prevents timeupdate from
     // clobbering their position
@@ -425,14 +427,17 @@ export class App {
     // -------------------------------------------------------------------------
 
     private async navigate(prefix: string): Promise<void> {
+        const navigationId = ++this.navigationId;
         this.browserState = { prefix, items: [], loading: true };
         this.view = 'browser';
         this.render();
 
         try {
             const items = await this.s3.list(prefix);
+            if (navigationId !== this.navigationId) return;
             this.browserState = { prefix, items, loading: false };
         } catch (err) {
+            if (navigationId !== this.navigationId) return;
             console.error('[App] Failed to list objects', err);
             this.browserState = { ...this.browserState, loading: false };
         }
@@ -480,6 +485,7 @@ export class App {
     }
 
     private signOut(): void {
+        this.navigationId++;
         this.savePlayerState();
         void this.auth.logout();
         this.player.stop();
@@ -517,6 +523,8 @@ export class App {
     }
 
     private async restorePlayerState(): Promise<void> {
+        // Signed out while the folder was loading
+        if (this.view !== 'browser') return;
         const state = this.readPersistedState();
         if (!state) return;
 
