@@ -6,40 +6,58 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 
 ## Decision overview
 
-| ID | Item | Severity | Effort | Depends on | Suggestion | Decision |
-|----|------|----------|--------|------------|------------|----------|
-| T1 | Test setup in a real browser | Enabler | M | | Fix | |
-| B1 | First login of a new user hangs | High | M | | Fix | |
-| B2 | Presigned URLs expire early | High | M | | Fix | |
-| B3 | Races between track loads | High | M | T1 | Fix | |
-| B4 | Waiting for `canplay` can hang | High | S | B3 | Fix | |
-| B5 | Next/previous depend on visible folder | High | M | B3 | Fix | |
-| B6 | Listing stops at 1000 entries | Medium | S | | Fix | |
-| B7 | Stale listing overwrites newer one | Medium | S | | Fix | |
-| B8 | Listing errors look like empty folders | Medium | S | | Fix | |
-| S1 | Sign-out keeps refresh token valid | Medium | S | | Fix | |
-| S2 | S3 client keeps credentials after sign-out | Low | S | | Fix (cheap) | |
-| S3 | Player state survives sign-out | Low | S | | Fix | |
-| S4 | No CSP or security headers | Medium | M | | Fix | |
-| S5 | Weak password policy | Medium | S | B1 | Fix | |
-| S6 | MFA is off | Medium | L | B1 | Optional | |
-| S7 | CORS allows any origin | Low | S | | Optional | |
-| M1 | Seek bar can freeze | Low | S | | Fix | |
-| M2 | Saved position gets overwritten | Low | S | B3 | Fix | |
-| M3 | Unhandled `play()` rejection | Low | S | B3 | Fix | |
-| M4 | `audio.src = ''` on stop | Low | S | B3 | Fix | |
-| M5 | Blank screen during session restore | Low | S | | Fix | |
-| M6 | Failed login clears username | Low | S | | Fix | |
-| M7 | Non-audio files shown as music | Low | S | | Fix | |
-| M8 | No `Cache-Control` on deploy | Low | S | | Fix | |
-| C1 | Split `app.ts` | Style | M | B5, B8 | Optional | |
-| C2 | File list rebuilt on play/pause | Style | S | | Fix | |
-| C3 | Not usable by keyboard | Medium | S | | Fix | |
-| C4 | Leftover code | Style | S | | Optional | |
-| C5 | Stricter linting | Style | S | | Optional | |
-| C6 | README corrections | Docs | S | | Fix | |
-| T2 | Broader test coverage | Quality | M | T1 | Optional | |
-| T3 | Infrastructure test checks nothing | Quality | S | | Fix if doing S4 or S5 | |
+| ID | Item | Severity | Effort | Depends on | Suggestion | Decision | Status |
+|----|------|----------|--------|------------|------------|----------|--------|
+| T1 | Test setup in a real browser | Enabler | M | | Fix | | Done |
+| B1 | First login of a new user hangs | High | M | | Fix | | Done |
+| B2 | Presigned URLs expire early | High | M | | Fix | | Done |
+| B3 | Races between track loads | High | M | T1 | Fix | | Done |
+| B4 | Waiting for `canplay` can hang | High | S | B3 | Fix | | Done |
+| B5 | Next/previous depend on visible folder | High | M | B3 | Fix | | Done |
+| B6 | Listing stops at 1000 entries | Medium | S | | Fix | | Done |
+| B7 | Stale listing overwrites newer one | Medium | S | | Fix | | Open |
+| B8 | Listing errors look like empty folders | Medium | S | | Fix | | Open |
+| S1 | Sign-out keeps refresh token valid | Medium | S | | Fix | | Open |
+| S2 | S3 client keeps credentials after sign-out | Low | S | | Fix (cheap) | | Open |
+| S3 | Player state survives sign-out | Low | S | | Fix | | Open |
+| S4 | No CSP or security headers | Medium | M | | Fix | | Open |
+| S5 | Weak password policy | Medium | S | B1 | Fix | | Open |
+| S6 | MFA is off | Medium | L | B1 | Optional | | Open |
+| S7 | CORS allows any origin | Low | S | | Optional | | Open |
+| M1 | Seek bar can freeze | Low | S | | Fix | | Open |
+| M2 | Saved position gets overwritten | Low | S | B3 | Fix | | Done |
+| M3 | Unhandled `play()` rejection | Low | S | B3 | Fix | | Done |
+| M4 | `audio.src = ''` on stop | Low | S | B3 | Fix | | Done |
+| M5 | Blank screen during session restore | Low | S | | Fix | | Done |
+| M6 | Failed login clears username | Low | S | | Fix | | Done |
+| M7 | Non-audio files shown as music | Low | S | | Fix | | Open |
+| M8 | No `Cache-Control` on deploy | Low | S | | Fix | | Open |
+| C1 | Split `app.ts` | Style | M | B5, B8 | Optional | | Open |
+| C2 | File list rebuilt on play/pause | Style | S | | Fix | | Open |
+| C3 | Not usable by keyboard | Medium | S | | Fix | | Open |
+| C4 | Leftover code | Style | S | | Optional | | Open |
+| C5 | Stricter linting | Style | S | | Optional | | Open |
+| C6 | README corrections | Docs | S | | Fix | | Open |
+| T2 | Broader test coverage | Quality | M | T1 | Optional | | Open |
+| T3 | Infrastructure test checks nothing | Quality | S | | Fix if doing S4 or S5 | | Open |
+
+## Progress
+
+Last checked: 2026-12-06 against branch `fix-frontend2`. Status values: Open, In progress, Done, Skipped.
+
+- **T1 Done.** Vitest browser mode with Playwright (Chromium and Firefox), real `<audio>` element with `src/test/silence.mp3`, fake `AuthService`/`S3Browser` in `src/test/fakes.ts`, autoplay flags set, coverage on Chromium only, CI installs both browsers. `npx vitest run` passes (58 tests, 2 expected failures). Not verified: whether the fake `presignUrl` can be delayed, which B3 needs.
+- **B1 Done.** `AuthService.login()` returns `newPasswordRequired`, `completeNewPassword()` is implemented, `app.ts` has a `newPassword` view with confirmation field, policy errors, retry and back to login. Other challenges and required attributes throw a clear error. Covered by tests in `auth.test.ts` and `app.test.ts`. Auth now uses aws-amplify v6 (`ee4a69e`), so the wording of B1, B2, S1 and S2 refers to the old `amazon-cognito-identity-js` code. S1 appears to be partly done, because `logout()` calls Amplify `signOut()`, which revokes the refresh token, but `enableTokenRevocation` in the infrastructure is not checked yet.
+- **M5, M6 Done.** `init()` renders "Loading…" first. The login form updates its error in place, keeping the username and clearing only the password. Restore errors are no longer shown as login errors. Tests in `app.test.ts`.
+- **B3 Done.** `AudioPlayer` has a generation counter, incremented by `loadTrack`, `refreshUrl` and `stop`. Stale loads stop after each `await`, and the `canplay` wait is aborted by a newer generation. `loadTrack` and `refreshUrl` share `loadUrl`. `scheduleRefresh` cancels the old timer first. Seven race tests in `player.test.ts` record every `src` assignment, and all seven fail on the pre-B3 code.
+- **B4 Done.** `AudioPlayer` waits for `loadedmetadata` instead of `canplay`, rejects on the `error` event or after 30 s, removes its listeners afterwards and is aborted by a newer generation. `app.ts` shows "Cannot play …" or "Cannot restore …" in the notice area. Tests for a missing file, the timeout, recovery and the message. Still to check manually: restore after reload on a phone.
+- **M2 Done.** `AudioPlayer.isLoading` is true from the start of a load or refresh until the track is ready or the load fails. `savePlayerState()` keeps the previously saved track and position while it is true. Tests in `player.test.ts` and `app.test.ts`.
+- **M3 Done.** `AudioPlayer.resume()` is async and rejects if the browser blocks playback. The play button shows "Cannot resume playback: …", with no unhandled rejection. Tests in `player.test.ts` and `app.test.ts`.
+- **M4 Done.** `stop()` uses `removeAttribute('src')` and `load()`, so no audio error event is raised. The test fails on the old code in Chromium and Firefox.
+- **B2 Done, except the manual check.** `AuthService.getCredentials(minLifetimeMs)` caches credentials and fetches new ones when they would expire too soon. `S3Browser.presignUrl(key)` asks for at least 15 minutes, signs with its own client, uses the smaller of one hour and the credential lifetime, and returns `{ url, expiresAt }`. `AudioPlayer` schedules the refresh from `expiresAt`: 5 minutes before expiry, halfway for short-lived URLs, never sooner than 5 s. On a playback `error` event it replaces the URL and resumes at the same position, at most twice without progress, then calls `onError`, which `app.ts` shows as "Playback failed: …". Tests in `auth.test.ts`, `s3.test.ts` and `player.test.ts`. Still to check manually: a playback session of over one hour on the real deployment.
+- **B5 Done.** `App` keeps a queue with the files of the folder where a track was started. Next, previous and auto-advance follow it, whichever folder is shown. After a reload or sign-in, the folder of the saved track is shown (decision: yes, as suggested) and its files become the queue. Until M7 is done, the queue holds all files, not only audio files. Tests in `app.test.ts` and `s3.test.ts`; three of them fail on the old code.
+- **B6 Done.** `S3Browser.list()` uses `paginateListObjectsV2` and combines folders and files of all pages. Tests in `s3.test.ts` fake the S3 responses, so they run the real SDK.
+- **B2 follow-up.** Only network and source errors replace the URL. Decoding errors, which Firefox reports for a missing audio device, call `onError` at once. Aborted loads are ignored. Found by CI, where the runner has no audio device.
+- **Next:** B7, B8, M7, C2, C3, M1.
 
 ## Order of work
 
@@ -157,7 +175,7 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 ## Smaller bugs
 
 | ID | Change | Done when |
-|----|--------|-----------|
+|----|--------|-----------|--------|
 | M1 | Reset `isSeeking` on `pointerup` and `pointercancel`, and seek on `change`. Make sure resetting does not move the thumb before `change` fires. | Clicking the thumb does not freeze the bar. |
 | M2 | Do not save position while a track is loading. | Reloading during a load keeps the old position. |
 | M3 | Catch rejections from `resume()` and show a message. | No unhandled rejection in the console. |
@@ -170,7 +188,7 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 ## Code style and maintenance
 
 | ID | Change |
-|----|--------|
+|----|--------|--------|
 | C1 | Split `app.ts` into login view, browser view, player bar, state storage and DOM helpers. Do this after the behavior fixes. |
 | C2 | Toggle the `playing` class on existing rows instead of rebuilding the list. |
 | C3 | Put a `<button>` inside each list row, add `aria-label`s to the controls and seek bar, and keep a visible focus style. |

@@ -6,7 +6,7 @@ Vanilla TypeScript SPA built with [Vite](https://vitejs.dev/). No UI framework. 
 
 | Package | Purpose |
 |---------|---------|
-| `amazon-cognito-identity-js` | Cognito User Pool authentication (login, session refresh) |
+| `aws-amplify` | Cognito User Pool authentication (login, session refresh) |
 | `@aws-sdk/credential-provider-cognito-identity` | Exchanges Cognito ID tokens for temporary AWS credentials via the Identity Pool |
 | `@aws-sdk/client-s3` | Lists objects in the S3 bucket |
 | `@aws-sdk/s3-request-presigner` | Generates presigned GET URLs for audio tracks |
@@ -44,7 +44,7 @@ cp frontend-config.example.ts src/frontend-config.ts
 npm install
 npx playwright install chromium firefox   # test browsers, needed once per machine
 npm run dev          # Vite dev server at http://localhost:5173
-npm run lint         # ESLint (automatically run by build)
+npm run lint         # ESLint, also rejects deprecated APIs (automatically run by build)
 npm test             # Vitest tests in Chromium and Firefox (single run)
 npm run test:coverage # Chromium only, with coverage
 npm run test:watch   # Vitest in watch mode
@@ -86,7 +86,7 @@ Open `https://<your domain>/v2/index.html`. The URL must include `index.html`, b
 ```
 src/
   config.ts   — reads frontend-config.ts, exports typed AppConfig
-  auth.ts     — CognitoAuth: login, logout, session restore, credential provider
+  auth.ts     — AuthService: login, logout, session restore, credential provider
   s3.ts       — S3Browser: list(), presignUrl()
   player.ts   — AudioPlayer: play-by-key, pause, resume, stop, URL refresh
   app.ts      — App: full DOM-based UI (login view, browser view, player bar)
@@ -109,5 +109,5 @@ URL validity is set to **1 hour** (`URL_EXPIRES_SECONDS` in `player.ts`). Adjust
 
 `AuthService.getCredentials()` is passed as a **dynamic credential provider** to the `S3Client`. The SDK calls it before each request. It:
 
-1. Calls `getValidSession()` which transparently refreshes the Cognito session via the stored refresh token when the ID/access tokens expire.
+1. Calls Amplify's `fetchAuthSession()` which transparently refreshes the Cognito session via the stored refresh token when the ID/access tokens expire.
 2. Caches the Identity Pool credential provider keyed by the current ID token. A new provider is created only when the Cognito token rotates, ensuring Identity Pool credentials are kept in sync.

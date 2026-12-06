@@ -1,5 +1,5 @@
 import { AuthService } from './auth';
-import { S3Browser, S3Item } from './s3';
+import { basename, parentPrefix, S3Browser, S3Item } from './s3';
 import { AudioPlayer } from './player';
 import config from './config';
 
@@ -9,7 +9,7 @@ interface BrowserState {
     loading: boolean;
 }
 
-type View = 'loading' | 'login' | 'browser';
+type View = 'loading' | 'login' | 'newPassword' | 'browser';
 
 interface PersistedPlayerState {
     volume: number;
@@ -25,7 +25,7 @@ const PLAYER_STATE_KEY = 's3-media-player:state';
  *
  * Layout (stable skeleton, never fully replaced):
  *   #app
- *     #main        ← login form  OR  breadcrumb + file list
+ *     #main        ← login or new password form  OR  breadcrumb + file list
  *     #player-bar  ← always present, hidden until logged in
  */
 export class App {
@@ -44,7 +44,11 @@ export class App {
 
     private view: View = 'loading';
     private browserState: BrowserState = { prefix: '', items: [], loading: false };
-    private loginError = '';
+    /**
+     * The files of the folder where the current track was started. Next,
+     * previous and auto-advance follow it, whichever folder is shown.
+     */
+    private queue: S3Item[] = [];
 
     // True while the user holds the seek bar — prevents timeupdate from
     // clobbering their position
@@ -79,6 +83,10 @@ export class App {
             this.savePlayerStateThrottled();
         };
         this.player.onEnded = () => this.playNext();
+        this.player.onError = (err) => {
+            console.error('[App] Playback failed', err);
+            this.showRestoreNotice(`Playback failed: ${errorMessage(err)}`);
+        };
 
         void this.init();
     }
@@ -88,15 +96,15 @@ export class App {
     // -------------------------------------------------------------------------
 
     private async init(): Promise<void> {
-        if (this.auth.isLoggedIn()) {
-            try {
-                await this.auth.restoreSession();
-                await this.navigate('');
-                await this.restorePlayerState();
-                return;
-            } catch {
-                // session expired / invalid → fall through to login
-            }
+        // Show "Loading…" while the session is restored
+        this.render();
+        try {
+            await this.auth.restoreSession();
+            await this.navigate(this.startPrefix());
+            await this.restorePlayerState();
+            return;
+        } catch {
+            // no session, or expired / invalid → fall through to login
         }
         this.view = 'login';
         this.render();
@@ -114,6 +122,9 @@ export class App {
             case 'login':
                 this.renderLogin();
                 break;
+            case 'newPassword':
+                this.renderNewPassword();
+                break;
             case 'browser':
                 this.renderBrowser();
                 break;
@@ -130,39 +141,100 @@ export class App {
     // -------------------------------------------------------------------------
 
     private renderLogin(): void {
-        const form = el('form', { id: 'login-form' });
+        const form = el('form', { id: 'login-form', class: 'auth-form' });
         const userInput = el('input', { type: 'text', name: 'username', placeholder: 'Username', autocomplete: 'username', required: '' }) as HTMLInputElement;
         const passInput = el('input', { type: 'password', name: 'password', placeholder: 'Password', autocomplete: 'current-password', required: '' }) as HTMLInputElement;
         const submitBtn = el('button', { type: 'submit' }, ['Sign in']) as HTMLButtonElement;
 
-        form.append(userInput, passInput, submitBtn);
+        // Updated in place, so that a failed attempt keeps the username
+        const errorEl = el('p', { class: 'error', role: 'alert' });
 
-        if (this.loginError) {
-            form.appendChild(el('p', { class: 'error' }, [this.loginError]));
-        }
+        form.append(userInput, passInput, submitBtn, errorEl);
+
+        const setBusy = (busy: boolean) => {
+            submitBtn.disabled = busy;
+            submitBtn.textContent = busy ? 'Signing in…' : 'Sign in';
+        };
 
         form.addEventListener('submit', (e) => {
             e.preventDefault();
-            submitBtn.disabled = true;
-            submitBtn.textContent = 'Signing in…';
+            errorEl.textContent = '';
+            setBusy(true);
             void this.auth
                 .login(userInput.value, passInput.value)
-                .then(() => {
-                    this.loginError = '';
-                    return this.navigate('').then(() => this.restorePlayerState());
+                .then(async (result) => {
+                    if (result.status === 'newPasswordRequired') {
+                        this.view = 'newPassword';
+                        this.render();
+                        return;
+                    }
+                    await this.enterBrowser();
                 })
                 .catch((err: unknown) => {
-                    this.loginError = (err as Error).message ?? 'Login failed';
-                    this.render();
+                    errorEl.textContent = (err as Error).message ?? 'Login failed';
+                    passInput.value = '';
+                    setBusy(false);
+                    passInput.focus();
                 });
         });
 
+        this.showAuthCard(form);
+        userInput.focus();
+    }
+
+    private renderNewPassword(): void {
+        const form = el('form', { id: 'new-password-form', class: 'auth-form' });
+        const passInput = el('input', { type: 'password', name: 'new-password', placeholder: 'New password', 'aria-label': 'New password', autocomplete: 'new-password', required: '' });
+        const confirmInput = el('input', { type: 'password', name: 'confirm-password', placeholder: 'Confirm new password', 'aria-label': 'Confirm new password', autocomplete: 'new-password', required: '' });
+        const submitBtn = el('button', { type: 'submit' }, ['Set password']);
+        const cancelBtn = el('button', { type: 'button', class: 'link-btn' }, ['Back to sign in']);
+        // Updated in place, so that a failed attempt keeps the input
+        const errorEl = el('p', { class: 'error', role: 'alert' });
+
+        form.append(
+            el('p', { class: 'hint' }, ['Please replace your temporary password.']),
+            passInput, confirmInput, submitBtn, cancelBtn, errorEl,
+        );
+
+        const setBusy = (busy: boolean) => {
+            submitBtn.disabled = busy;
+            cancelBtn.disabled = busy;
+            submitBtn.textContent = busy ? 'Setting password…' : 'Set password';
+        };
+
+        form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            if (passInput.value !== confirmInput.value) {
+                errorEl.textContent = 'The passwords do not match.';
+                return;
+            }
+            errorEl.textContent = '';
+            setBusy(true);
+            void this.auth
+                .completeNewPassword(passInput.value)
+                .then(() => this.enterBrowser())
+                .catch((err: unknown) => {
+                    errorEl.textContent = (err as Error).message ?? 'Setting the password failed';
+                    setBusy(false);
+                });
+        });
+
+        cancelBtn.addEventListener('click', () => {
+            void this.auth.logout();
+            this.view = 'login';
+            this.render();
+        });
+
+        this.showAuthCard(form);
+        passInput.focus();
+    }
+
+    private showAuthCard(form: HTMLFormElement): void {
         const card = el('div', { class: 'login-card' });
         card.appendChild(el('h1', {}, ['S3 Media Player']));
         card.appendChild(form);
 
         this.mainEl.replaceChildren(card);
-        userInput.focus();
     }
 
     // -------------------------------------------------------------------------
@@ -238,7 +310,11 @@ export class App {
             if (item.isFolder) {
                 li.addEventListener('click', () => void this.navigate(item.key));
             } else {
-                li.addEventListener('click', () => void this.playItem(item));
+                li.addEventListener('click', () => {
+                    // The queue is the folder that the track was picked from
+                    this.queue = this.browserState.items.filter((i) => !i.isFolder);
+                    void this.playItem(item);
+                });
             }
 
             ul.appendChild(li);
@@ -263,7 +339,12 @@ export class App {
         this.playPauseBtn = el('button', { class: 'ctrl-btn play-pause' }, ['▶']) as HTMLButtonElement;
         this.playPauseBtn.addEventListener('click', () => {
             if (this.player.isPlaying) this.player.pause();
-            else this.player.resume();
+            else {
+                this.player.resume().catch((err: unknown) => {
+                    console.error('[App] Resuming playback failed', err);
+                    this.showRestoreNotice(`Cannot resume playback: ${errorMessage(err)}`);
+                });
+            }
         });
 
         const nextBtn = el('button', { class: 'ctrl-btn', title: 'Next' }, ['⏭']) as HTMLButtonElement;
@@ -359,11 +440,24 @@ export class App {
         this.render();
     }
 
+    /** Shows the bucket root after signing in. */
+    private async enterBrowser(): Promise<void> {
+        await this.navigate(this.startPrefix());
+        await this.restorePlayerState();
+    }
+
+    /** The folder to show after signing in: the one of the saved track, or the root. */
+    private startPrefix(): string {
+        const trackKey = this.readPersistedState()?.trackKey;
+        return trackKey ? parentPrefix(trackKey) : '';
+    }
+
     private async playItem(item: S3Item): Promise<void> {
         try {
             await this.player.play(item.key);
         } catch (err) {
             console.error('[App] Playback failed', err);
+            this.showRestoreNotice(`Cannot play ${item.name}: ${errorMessage(err)}`);
         }
     }
 
@@ -380,17 +474,16 @@ export class App {
     private adjacentTrack(delta: -1 | 1): S3Item | null {
         const key = this.player.currentTrackKey;
         if (!key) return null;
-        const files = this.browserState.items.filter((i) => !i.isFolder);
-        const idx = files.findIndex((i) => i.key === key);
+        const idx = this.queue.findIndex((i) => i.key === key);
         if (idx === -1) return null;
-        return files[idx + delta] ?? null;
+        return this.queue[idx + delta] ?? null;
     }
 
     private signOut(): void {
         this.savePlayerState();
-        this.auth.logout();
+        void this.auth.logout();
         this.player.stop();
-        this.loginError = '';
+        this.queue = [];
         this.view = 'login';
         this.render();
     }
@@ -410,12 +503,14 @@ export class App {
 
     private savePlayerState(): void {
         const prev = this.readPersistedState();
+        // While a track loads, its position is 0. Keep the previously saved one.
+        const live = this.player.currentTrackKey !== null && !this.player.isLoading;
 
         const state: PersistedPlayerState = {
             volume: this.player.volume,
-            trackKey: this.player.currentTrackKey ?? prev?.trackKey ?? null,
-            currentTime: this.player.currentTrackKey ? this.player.currentTime : (prev?.currentTime ?? 0),
-            wasPlaying: this.player.currentTrackKey ? this.player.isPlaying : (prev?.wasPlaying ?? false),
+            trackKey: live ? this.player.currentTrackKey : (prev?.trackKey ?? null),
+            currentTime: live ? this.player.currentTime : (prev?.currentTime ?? 0),
+            wasPlaying: live ? this.player.isPlaying : (prev?.wasPlaying ?? false),
         };
 
         this.writePersistedState(state);
@@ -431,6 +526,11 @@ export class App {
         }
 
         if (!state.trackKey) return;
+
+        // The folder of the track is shown after signing in, see startPrefix()
+        if (this.browserState.prefix === parentPrefix(state.trackKey)) {
+            this.queue = this.browserState.items.filter((i) => !i.isFolder);
+        }
 
         try {
             await this.player.restore(state.trackKey, state.currentTime, state.wasPlaying);
@@ -453,6 +553,7 @@ export class App {
             }
 
             console.error('[App] Failed to restore playback state', err);
+            this.showRestoreNotice(`Cannot restore ${basename(state.trackKey)}: ${errorMessage(err)}`);
         }
     }
 
@@ -518,4 +619,9 @@ export function fmtTime(seconds: number): string {
     }
 
     return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
+/** The message of a thrown value, for showing to the user. */
+function errorMessage(err: unknown): string {
+    return err instanceof Error && err.message ? err.message : String(err);
 }
