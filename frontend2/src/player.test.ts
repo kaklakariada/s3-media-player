@@ -284,6 +284,46 @@ describe('AudioPlayer', () => {
             expect(presigns).toBe(3);
         });
 
+        function failWith(code: number, message: string): void {
+            Object.defineProperty(audio(), 'error', { value: { code, message }, configurable: true });
+            audio().dispatchEvent(new Event('error'));
+            Reflect.deleteProperty(audio(), 'error');
+        }
+
+        it('replaces the URL after a network error', async () => {
+            await player.restore(KEY, 1, false);
+
+            failWith(MediaError.MEDIA_ERR_NETWORK, 'Forbidden');
+            await expect.poll(() => presigns).toBe(2);
+            await expect.poll(() => player.isLoading).toBe(false);
+
+            expect(player.currentTime).toBeCloseTo(1, 1);
+        });
+
+        it('reports decoding errors without replacing the URL', async () => {
+            const onError = vi.fn();
+            player.onError = onError;
+            await player.restore(KEY, 1, false);
+
+            failWith(MediaError.MEDIA_ERR_DECODE, 'OnMediaSinkAudioError');
+            await new Promise((resolve) => setTimeout(resolve, 100));
+
+            expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'OnMediaSinkAudioError' }));
+            expect(presigns).toBe(1);
+        });
+
+        it('ignores aborted loads', async () => {
+            const onError = vi.fn();
+            player.onError = onError;
+            await player.restore(KEY, 1, false);
+
+            failWith(MediaError.MEDIA_ERR_ABORTED, 'Aborted');
+            await new Promise((resolve) => setTimeout(resolve, 100));
+
+            expect(onError).not.toHaveBeenCalled();
+            expect(presigns).toBe(1);
+        });
+
         it('ignores errors without a track', async () => {
             await player.play(KEY);
             player.stop();

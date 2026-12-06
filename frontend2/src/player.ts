@@ -34,7 +34,8 @@ const RECOVERY_PROOF_SECONDS = 5;
  *      length are supported.
  *   5. If playback fails anyway, e.g. because the URL expired early, the
  *      URL is replaced and playback continues at the same position, up to
- *      MAX_ERROR_RECOVERIES times in a row. Then onError is called.
+ *      MAX_ERROR_RECOVERIES times in a row. Then onError is called. Errors
+ *      that a new URL cannot fix, like decoding errors, call onError at once.
  */
 export class AudioPlayer {
     private readonly audio = new Audio();
@@ -275,8 +276,13 @@ export class AudioPlayer {
         // Errors while loading reject the load. Errors without a track are leftovers.
         if (this.loading || !this.currentKey) return;
 
-        if (this.errorRecoveries >= MAX_ERROR_RECOVERIES) {
-            this.onError?.(new Error(this.audio.error?.message || 'Playback failed'));
+        const failure = new Error(this.audio.error?.message || 'Playback failed');
+        const code = this.audio.error?.code;
+        if (code === MediaError.MEDIA_ERR_ABORTED) return;
+        // A new URL cannot fix a failure to decode or to output the audio, e.g.
+        // Firefox reports a missing audio device as a decode error
+        if (code === MediaError.MEDIA_ERR_DECODE || this.errorRecoveries >= MAX_ERROR_RECOVERIES) {
+            this.onError?.(failure);
             return;
         }
         this.errorRecoveries++;
