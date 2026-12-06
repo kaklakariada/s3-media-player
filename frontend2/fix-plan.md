@@ -26,7 +26,7 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 | S7 | CORS allows any origin | Low | S | | Optional | | Open |
 | M1 | Seek bar can freeze | Low | S | | Fix | | Open |
 | M2 | Saved position gets overwritten | Low | S | B3 | Fix | | Done |
-| M3 | Unhandled `play()` rejection | Low | S | B3 | Fix | | Open |
+| M3 | Unhandled `play()` rejection | Low | S | B3 | Fix | | Done |
 | M4 | `audio.src = ''` on stop | Low | S | B3 | Fix | | Open |
 | M5 | Blank screen during session restore | Low | S | | Fix | | Done |
 | M6 | Failed login clears username | Low | S | | Fix | | Done |
@@ -51,7 +51,8 @@ Last checked: 2026-12-06 against branch `fix-frontend2`. Status values: Open, In
 - **B3 Done.** `AudioPlayer` has a generation counter, incremented by `loadTrack`, `refreshUrl` and `stop`. Stale loads stop after each `await`, and the `canplay` wait is aborted by a newer generation. `loadTrack` and `refreshUrl` share `loadUrl`. `scheduleRefresh` cancels the old timer first. Seven race tests in `player.test.ts` record every `src` assignment, and all seven fail on the pre-B3 code.
 - **B4 Done.** `AudioPlayer` waits for `loadedmetadata` instead of `canplay`, rejects on the `error` event or after 30 s, removes its listeners afterwards and is aborted by a newer generation. `app.ts` shows "Cannot play …" or "Cannot restore …" in the notice area. Tests for a missing file, the timeout, recovery and the message. Still to check manually: restore after reload on a phone.
 - **M2 Done.** `AudioPlayer.isLoading` is true from the start of a load or refresh until the track is ready or the load fails. `savePlayerState()` keeps the previously saved track and position while it is true. Tests in `player.test.ts` and `app.test.ts`.
-- **Next:** M3, M4, then B2, then B5.
+- **M3 Done.** `AudioPlayer.resume()` is async and rejects if the browser blocks playback. The play button shows "Cannot resume playback: …", with no unhandled rejection. Tests in `player.test.ts` and `app.test.ts`.
+- **Next:** M4, then B2, then B5.
 
 ## Order of work
 

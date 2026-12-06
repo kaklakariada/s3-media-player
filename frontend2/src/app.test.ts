@@ -26,6 +26,7 @@ describe('App', () => {
     afterEach(() => {
         document.body.replaceChildren();
         localStorage.clear();
+        vi.restoreAllMocks();
     });
 
     function mountApp(auth: FakeAuthService, s3: FakeS3Browser): HTMLElement {
@@ -113,6 +114,19 @@ describe('App', () => {
         const saved = JSON.parse(localStorage.getItem(stateKey)!);
         expect(saved).toMatchObject({ volume: 0.5, trackKey: 'a.mp3', currentTime: 1.5 });
         release();
+    });
+
+    it('shows a message when resuming playback is blocked', async () => {
+        localStorage.setItem('s3-media-player:state', JSON.stringify({ volume: 1, trackKey: 'a.mp3', currentTime: 0.5, wasPlaying: false }));
+        const auth = new FakeAuthService();
+        auth.loggedIn = true;
+        const root = mountApp(auth, new FakeS3Browser());
+        await expect.poll(() => root.querySelector('.restore-notice')?.textContent).toMatch(/^Restored/);
+        vi.spyOn(HTMLMediaElement.prototype, 'play').mockRejectedValue(new DOMException('Blocked', 'NotAllowedError'));
+
+        (root.querySelector('.play-pause') as HTMLButtonElement).click();
+
+        await expect.poll(() => root.querySelector('.restore-notice')?.textContent).toBe('Cannot resume playback: Blocked');
     });
 
     describe('first login', () => {

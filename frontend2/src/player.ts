@@ -65,12 +65,12 @@ export class AudioPlayer {
         this.audio.pause();
     }
 
-    resume(): void {
-        void this.audio.play().then(() => {
-            if (this.currentKey && this.refreshTimer === null) {
-                this.scheduleRefresh();
-            }
-        });
+    /** Rejects if the browser refuses to play, e.g. because of its autoplay policy. */
+    async resume(): Promise<void> {
+        await this.audio.play();
+        if (this.currentKey && this.refreshTimer === null) {
+            this.scheduleRefresh();
+        }
     }
 
     stop(): void {

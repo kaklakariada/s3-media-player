@@ -133,6 +133,21 @@ describe('AudioPlayer', () => {
         expect(player.isLoading).toBe(false);
     });
 
+    it('resumes a paused track', async () => {
+        await player.restore(KEY, 0.5, false);
+
+        await player.resume();
+
+        expect(player.isPlaying).toBe(true);
+    });
+
+    it('rejects resuming when the browser blocks playback', async () => {
+        await player.restore(KEY, 0.5, false);
+        vi.spyOn(HTMLMediaElement.prototype, 'play').mockRejectedValue(new DOMException('Blocked', 'NotAllowedError'));
+
+        await expect(player.resume()).rejects.toThrow('Blocked');
+    });
+
     describe('races', () => {
         const OTHER = 'music/other.mp3';
         const urlOf = (key: string) => `${AUDIO_URL}?key=${encodeURIComponent(key)}`;

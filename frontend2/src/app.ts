@@ -326,7 +326,12 @@ export class App {
         this.playPauseBtn = el('button', { class: 'ctrl-btn play-pause' }, ['▶']) as HTMLButtonElement;
         this.playPauseBtn.addEventListener('click', () => {
             if (this.player.isPlaying) this.player.pause();
-            else this.player.resume();
+            else {
+                this.player.resume().catch((err: unknown) => {
+                    console.error('[App] Resuming playback failed', err);
+                    this.showRestoreNotice(`Cannot resume playback: ${errorMessage(err)}`);
+                });
+            }
         });
 
         const nextBtn = el('button', { class: 'ctrl-btn', title: 'Next' }, ['⏭']) as HTMLButtonElement;
