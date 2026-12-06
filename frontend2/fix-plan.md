@@ -28,8 +28,8 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 | M2 | Saved position gets overwritten | Low | S | B3 | Fix | | Open |
 | M3 | Unhandled `play()` rejection | Low | S | B3 | Fix | | Open |
 | M4 | `audio.src = ''` on stop | Low | S | B3 | Fix | | Open |
-| M5 | Blank screen during session restore | Low | S | | Fix | | Open |
-| M6 | Failed login clears username | Low | S | | Fix | | Open |
+| M5 | Blank screen during session restore | Low | S | | Fix | | Done |
+| M6 | Failed login clears username | Low | S | | Fix | | Done |
 | M7 | Non-audio files shown as music | Low | S | | Fix | | Open |
 | M8 | No `Cache-Control` on deploy | Low | S | | Fix | | Open |
 | C1 | Split `app.ts` | Style | M | B5, B8 | Optional | | Open |
@@ -47,7 +47,8 @@ Last checked: 2026-12-06 against branch `fix-frontend2`. Status values: Open, In
 
 - **T1 Done.** Vitest browser mode with Playwright (Chromium and Firefox), real `<audio>` element with `src/test/silence.mp3`, fake `AuthService`/`S3Browser` in `src/test/fakes.ts`, autoplay flags set, coverage on Chromium only, CI installs both browsers. `npx vitest run` passes (58 tests, 2 expected failures). Not verified: whether the fake `presignUrl` can be delayed, which B3 needs.
 - **B1 Done.** `AuthService.login()` returns `newPasswordRequired`, `completeNewPassword()` is implemented, `app.ts` has a `newPassword` view with confirmation field, policy errors, retry and back to login. Other challenges and required attributes throw a clear error. Covered by tests in `auth.test.ts` and `app.test.ts`. Auth now uses aws-amplify v6 (`ee4a69e`), so the wording of B1, B2, S1 and S2 refers to the old `amazon-cognito-identity-js` code. S1 appears to be partly done, because `logout()` calls Amplify `signOut()`, which revokes the refresh token, but `enableTokenRevocation` in the infrastructure is not checked yet.
-- **Next:** M6, M5, then the player items (B3 first).
+- **M5, M6 Done.** `init()` renders "Loading…" first. The login form updates its error in place, keeping the username and clearing only the password. Restore errors are no longer shown as login errors. Tests in `app.test.ts`.
+- **Next:** the player items, B3 first.
 
 ## Order of work
 

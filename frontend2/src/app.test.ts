@@ -40,6 +40,35 @@ describe('App', () => {
         await expect.poll(() => root.querySelector('#login-form')).not.toBeNull();
     });
 
+    it('shows a loading message while restoring the session', async () => {
+        const auth = new FakeAuthService();
+        let finish!: () => void;
+        auth.restoreSession = () => new Promise<void>((resolve) => { finish = resolve; });
+        const root = mountApp(auth, new FakeS3Browser());
+
+        expect(root.querySelector('.status')?.textContent).toBe('Loading…');
+        finish();
+        await expect.poll(() => root.querySelector('.file-list')).not.toBeNull();
+    });
+
+    it('keeps the username and shows the error after a failed login', async () => {
+        const auth = new FakeAuthService();
+        auth.login = () => Promise.reject(new Error('Incorrect username or password.'));
+        const root = mountApp(auth, new FakeS3Browser());
+        await expect.poll(() => root.querySelector('#login-form')).not.toBeNull();
+        const form = root.querySelector('#login-form') as HTMLFormElement;
+        const user = form.querySelector('input[name=username]') as HTMLInputElement;
+        user.value = 'alice';
+        (form.querySelector('input[name=password]') as HTMLInputElement).value = 'wrong';
+
+        form.requestSubmit();
+
+        await expect.poll(() => form.querySelector('.error')?.textContent).toBe('Incorrect username or password.');
+        expect(root.querySelector('#login-form')).toBe(form);
+        expect(user.value).toBe('alice');
+        expect((form.querySelector('button[type=submit]') as HTMLButtonElement).disabled).toBe(false);
+    });
+
     it('lists the bucket root with a session', async () => {
         const auth = new FakeAuthService();
         auth.loggedIn = true;

@@ -44,7 +44,6 @@ export class App {
 
     private view: View = 'loading';
     private browserState: BrowserState = { prefix: '', items: [], loading: false };
-    private loginError = '';
 
     // True while the user holds the seek bar — prevents timeupdate from
     // clobbering their position
@@ -88,6 +87,8 @@ export class App {
     // -------------------------------------------------------------------------
 
     private async init(): Promise<void> {
+        // Show "Loading…" while the session is restored
+        this.render();
         try {
             await this.auth.restoreSession();
             await this.navigate('');
@@ -136,20 +137,23 @@ export class App {
         const passInput = el('input', { type: 'password', name: 'password', placeholder: 'Password', autocomplete: 'current-password', required: '' }) as HTMLInputElement;
         const submitBtn = el('button', { type: 'submit' }, ['Sign in']) as HTMLButtonElement;
 
-        form.append(userInput, passInput, submitBtn);
+        // Updated in place, so that a failed attempt keeps the username
+        const errorEl = el('p', { class: 'error', role: 'alert' });
 
-        if (this.loginError) {
-            form.appendChild(el('p', { class: 'error' }, [this.loginError]));
-        }
+        form.append(userInput, passInput, submitBtn, errorEl);
+
+        const setBusy = (busy: boolean) => {
+            submitBtn.disabled = busy;
+            submitBtn.textContent = busy ? 'Signing in…' : 'Sign in';
+        };
 
         form.addEventListener('submit', (e) => {
             e.preventDefault();
-            submitBtn.disabled = true;
-            submitBtn.textContent = 'Signing in…';
+            errorEl.textContent = '';
+            setBusy(true);
             void this.auth
                 .login(userInput.value, passInput.value)
                 .then(async (result) => {
-                    this.loginError = '';
                     if (result.status === 'newPasswordRequired') {
                         this.view = 'newPassword';
                         this.render();
@@ -158,8 +162,10 @@ export class App {
                     await this.enterBrowser();
                 })
                 .catch((err: unknown) => {
-                    this.loginError = (err as Error).message ?? 'Login failed';
-                    this.render();
+                    errorEl.textContent = (err as Error).message ?? 'Login failed';
+                    passInput.value = '';
+                    setBusy(false);
+                    passInput.focus();
                 });
         });
 
@@ -453,7 +459,6 @@ export class App {
         this.savePlayerState();
         void this.auth.logout();
         this.player.stop();
-        this.loginError = '';
         this.view = 'login';
         this.render();
     }
