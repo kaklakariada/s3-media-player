@@ -124,6 +124,14 @@ p.status {
     padding-top: 4px;
 }
 
+.listing-error {
+    padding: 16px;
+}
+
+.listing-error .retry-btn {
+    margin-top: 8px;
+}
+
 /* ============================================================
    Browser view — top bar
    ============================================================ */

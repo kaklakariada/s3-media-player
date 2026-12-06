@@ -1,6 +1,6 @@
 /** Runs the real Amplify library. Only the requests to Cognito are faked. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AuthService } from './auth';
+import { AuthService, SessionExpiredError } from './auth';
 import config from './config';
 
 interface Reply {
@@ -130,6 +130,13 @@ describe('AuthService', () => {
         replies = [passwordVerifier, challenge('SOFTWARE_TOKEN_MFA')];
 
         await expect(new AuthService().login('user', 'password')).rejects.toThrow('does not support');
+    });
+
+    it('reports a missing session as expired, for the credentials too', async () => {
+        const auth = new AuthService();
+
+        await expect(auth.restoreSession()).rejects.toBeInstanceOf(SessionExpiredError);
+        await expect(auth.getCredentials()).rejects.toBeInstanceOf(SessionExpiredError);
     });
 
     describe('credentials', () => {

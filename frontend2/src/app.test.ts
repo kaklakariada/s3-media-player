@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App, fmtTime } from './app';
+import { SessionExpiredError } from './auth';
 import { AudioPlayer } from './player';
 import config from './config';
 import { AUDIO_URL, FakeAuthService, FakeS3Browser } from './test/fakes';
@@ -131,6 +132,56 @@ describe('App', () => {
         (root.querySelector('.play-pause') as HTMLButtonElement).click();
 
         await expect.poll(() => root.querySelector('.restore-notice')?.textContent).toBe('Cannot resume playback: Blocked');
+    });
+
+    describe('listing errors', () => {
+        it('shows the error of a failed listing, and lists the folder after a retry', async () => {
+            const auth = new FakeAuthService();
+            auth.loggedIn = true;
+            const s3 = new FakeS3Browser();
+            s3.folders.set('', [{ key: 'album/', name: 'album', isFolder: true }]);
+            s3.listing = () => Promise.reject(new Error('Network down'));
+            const root = mountApp(auth, s3);
+
+            await expect.poll(() => root.querySelector('.listing-error .error')?.textContent).toBe(`Cannot list ${config.mediaBucket}: Network down`);
+            expect(root.querySelector('.file-list')).toBeNull();
+            expect(root.querySelector('.breadcrumb')).not.toBeNull();
+
+            s3.listing = async (prefix) => s3.folders.get(prefix) ?? [];
+            (root.querySelector('.retry-btn') as HTMLButtonElement).click();
+
+            await expect.poll(() => root.querySelector('.file-list .name')?.textContent).toBe('album');
+            expect(root.querySelector('.listing-error')).toBeNull();
+        });
+
+        it('shows the login form when the session has expired, and keeps the saved track', async () => {
+            const saved = { volume: 1, trackKey: 'a.mp3', currentTime: 3, wasPlaying: false };
+            localStorage.setItem('s3-media-player:state', JSON.stringify(saved));
+            const auth = new FakeAuthService();
+            auth.loggedIn = true;
+            const s3 = new FakeS3Browser();
+            s3.listing = () => Promise.reject(new SessionExpiredError());
+            const root = mountApp(auth, s3);
+
+            await expect.poll(() => root.querySelector('#login-form .error')?.textContent).toBe('Your session has expired. Please sign in again.');
+
+            expect(root.querySelector('.listing-error')).toBeNull();
+            expect(JSON.parse(localStorage.getItem('s3-media-player:state')!)).toMatchObject({ trackKey: 'a.mp3', currentTime: 3 });
+        });
+
+        it('shows the login form when the session expires while browsing', async () => {
+            const auth = new FakeAuthService();
+            auth.loggedIn = true;
+            const s3 = new FakeS3Browser();
+            s3.folders.set('', [{ key: 'album/', name: 'album', isFolder: true }]);
+            const root = mountApp(auth, s3);
+            await expect.poll(() => root.querySelector('.file-list .name')?.textContent).toBe('album');
+
+            s3.listing = () => Promise.reject(new SessionExpiredError());
+            (root.querySelector('.file-list .name') as HTMLElement).click();
+
+            await expect.poll(() => root.querySelector('#login-form')).not.toBeNull();
+        });
     });
 
     describe('stale listings', () => {

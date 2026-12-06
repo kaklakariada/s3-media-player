@@ -1,4 +1,4 @@
-import { AuthService } from './auth';
+import { AuthService, SessionExpiredError } from './auth';
 import { basename, parentPrefix, S3Browser, S3Item } from './s3';
 import { AudioPlayer } from './player';
 import config from './config';
@@ -7,6 +7,8 @@ interface BrowserState {
     prefix: string;
     items: S3Item[];
     loading: boolean;
+    /** Why the folder could not be listed. */
+    error: string | null;
 }
 
 type View = 'loading' | 'login' | 'newPassword' | 'browser';
@@ -43,7 +45,9 @@ export class App {
     private restoreNoticeTimer: number | null = null;
 
     private view: View = 'loading';
-    private browserState: BrowserState = { prefix: '', items: [], loading: false };
+    private browserState: BrowserState = { prefix: '', items: [], loading: false, error: null };
+    /** Shown on the login form, e.g. after the session expired. */
+    private loginMessage = '';
     /**
      * The files of the folder where the current track was started. Next,
      * previous and auto-advance follow it, whichever folder is shown.
@@ -149,7 +153,8 @@ export class App {
         const submitBtn = el('button', { type: 'submit' }, ['Sign in']) as HTMLButtonElement;
 
         // Updated in place, so that a failed attempt keeps the username
-        const errorEl = el('p', { class: 'error', role: 'alert' });
+        const errorEl = el('p', { class: 'error', role: 'alert' }, [this.loginMessage]);
+        this.loginMessage = '';
 
         form.append(userInput, passInput, submitBtn, errorEl);
 
@@ -256,11 +261,19 @@ export class App {
         let content: Node;
         if (this.browserState.loading) {
             content = el('p', { class: 'status' }, ['Loading…']);
+        } else if (this.browserState.error) {
+            content = this.buildListingError(this.browserState.prefix, this.browserState.error);
         } else {
             content = this.buildFileList(this.browserState.items);
         }
 
         this.mainEl.replaceChildren(topBar, breadcrumb, content);
+    }
+
+    private buildListingError(prefix: string, message: string): HTMLElement {
+        const retryBtn = el('button', { type: 'button', class: 'retry-btn' }, ['Retry']);
+        retryBtn.addEventListener('click', () => void this.navigate(prefix));
+        return el('div', { class: 'listing-error', role: 'alert' }, [el('p', { class: 'error' }, [message]), retryBtn]);
     }
 
     private buildBreadcrumb(prefix: string): HTMLElement {
@@ -428,18 +441,24 @@ export class App {
 
     private async navigate(prefix: string): Promise<void> {
         const navigationId = ++this.navigationId;
-        this.browserState = { prefix, items: [], loading: true };
+        this.browserState = { prefix, items: [], loading: true, error: null };
         this.view = 'browser';
         this.render();
 
         try {
             const items = await this.s3.list(prefix);
             if (navigationId !== this.navigationId) return;
-            this.browserState = { prefix, items, loading: false };
+            this.browserState = { prefix, items, loading: false, error: null };
         } catch (err) {
             if (navigationId !== this.navigationId) return;
             console.error('[App] Failed to list objects', err);
-            this.browserState = { ...this.browserState, loading: false };
+            if (err instanceof SessionExpiredError) {
+                this.expireSession();
+                return;
+            }
+            // Network errors and the like can be retried
+            const folder = prefix || config.mediaBucket;
+            this.browserState = { prefix, items: [], loading: false, error: `Cannot list ${folder}: ${errorMessage(err)}` };
         }
 
         this.render();
@@ -482,6 +501,17 @@ export class App {
         const idx = this.queue.findIndex((i) => i.key === key);
         if (idx === -1) return null;
         return this.queue[idx + delta] ?? null;
+    }
+
+    /** Returns to the login form, but keeps the saved player state for the next sign-in. */
+    private expireSession(): void {
+        this.navigationId++;
+        this.savePlayerState();
+        this.player.stop();
+        this.queue = [];
+        this.loginMessage = 'Your session has expired. Please sign in again.';
+        this.view = 'login';
+        this.render();
     }
 
     private signOut(): void {

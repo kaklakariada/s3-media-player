@@ -9,6 +9,14 @@ type Credentials = Awaited<ReturnType<CredentialProvider>>;
 /** Default for getCredentials(): requests without a need for a long lifetime. */
 const DEFAULT_MIN_CREDENTIAL_LIFETIME_MS = 60_000;
 
+/** There is no session, or it can no longer be refreshed. The user has to sign in again. */
+export class SessionExpiredError extends Error {
+    constructor() {
+        super('Not logged in');
+        this.name = 'SessionExpiredError';
+    }
+}
+
 export type LoginResult = { status: 'success' } | { status: 'newPasswordRequired' };
 
 // Amplify only handles the User Pool. Identity Pool credentials come from the AWS SDK.
@@ -129,7 +137,7 @@ export class AuthService {
     /** Amplify refreshes expired tokens before returning them. */
     private async getIdToken(): Promise<string> {
         const { tokens } = await fetchAuthSession();
-        if (!tokens?.idToken) throw new Error('Not logged in');
+        if (!tokens?.idToken) throw new SessionExpiredError();
         return tokens.idToken.toString();
     }
 }
