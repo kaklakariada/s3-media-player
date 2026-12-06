@@ -10,7 +10,7 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 |----|------|----------|--------|------------|------------|----------|--------|
 | T1 | Test setup in a real browser | Enabler | M | | Fix | | Done |
 | B1 | First login of a new user hangs | High | M | | Fix | | Done |
-| B2 | Presigned URLs expire early | High | M | | Fix | | Open |
+| B2 | Presigned URLs expire early | High | M | | Fix | | Done |
 | B3 | Races between track loads | High | M | T1 | Fix | | Done |
 | B4 | Waiting for `canplay` can hang | High | S | B3 | Fix | | Done |
 | B5 | Next/previous depend on visible folder | High | M | B3 | Fix | | Open |
@@ -53,7 +53,8 @@ Last checked: 2026-12-06 against branch `fix-frontend2`. Status values: Open, In
 - **M2 Done.** `AudioPlayer.isLoading` is true from the start of a load or refresh until the track is ready or the load fails. `savePlayerState()` keeps the previously saved track and position while it is true. Tests in `player.test.ts` and `app.test.ts`.
 - **M3 Done.** `AudioPlayer.resume()` is async and rejects if the browser blocks playback. The play button shows "Cannot resume playback: …", with no unhandled rejection. Tests in `player.test.ts` and `app.test.ts`.
 - **M4 Done.** `stop()` uses `removeAttribute('src')` and `load()`, so no audio error event is raised. The test fails on the old code in Chromium and Firefox.
-- **Next:** B2, then B5.
+- **B2 Done, except the manual check.** `AuthService.getCredentials(minLifetimeMs)` caches credentials and fetches new ones when they would expire too soon. `S3Browser.presignUrl(key)` asks for at least 15 minutes, signs with its own client, uses the smaller of one hour and the credential lifetime, and returns `{ url, expiresAt }`. `AudioPlayer` schedules the refresh from `expiresAt`: 5 minutes before expiry, halfway for short-lived URLs, never sooner than 5 s. On a playback `error` event it replaces the URL and resumes at the same position, at most twice without progress, then calls `onError`, which `app.ts` shows as "Playback failed: …". Tests in `auth.test.ts`, `s3.test.ts` and `player.test.ts`. Still to check manually: a playback session of over one hour on the real deployment.
+- **Next:** B5.
 
 ## Order of work
 

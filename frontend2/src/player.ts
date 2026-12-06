@@ -1,8 +1,5 @@
 import { S3Browser } from './s3';
 
-/** Presigned URL validity. Keep ≥ 2× REFRESH_BEFORE_EXPIRY_MS. */
-const URL_EXPIRES_SECONDS = 3600; // 1 hour
-
 /** How long to wait for the audio element to load a track. */
 const LOAD_TIMEOUT_MS = 30_000;
 
@@ -12,18 +9,32 @@ const LOAD_TIMEOUT_MS = 30_000;
  */
 const REFRESH_BEFORE_EXPIRY_MS = 5 * 60 * 1000;
 
+/** Shortest wait before a refresh, so that short-lived URLs cannot cause a refresh loop. */
+const MIN_REFRESH_DELAY_MS = 5000;
+
+/** How often in a row playback errors are answered with a new URL. */
+const MAX_ERROR_RECOVERIES = 2;
+
+/** Playback this far past a recovery counts as working again. */
+const RECOVERY_PROOF_SECONDS = 5;
+
 /**
  * Wraps an HTMLAudioElement and adds:
  *  - async play-by-S3-key (fetches presigned URL automatically)
  *  - background URL refresh so playback never hits an expired URL
  *
  * URL refresh strategy:
- *   1. On play(), presign a URL valid for URL_EXPIRES_SECONDS.
- *   2. Schedule a timer to fire REFRESH_BEFORE_EXPIRY_MS before it expires.
+ *   1. On play(), presign a URL. It reports when it expires.
+ *   2. Schedule a timer to fire REFRESH_BEFORE_EXPIRY_MS before that.
+ *      Short-lived URLs are refreshed halfway, but not sooner than
+ *      MIN_REFRESH_DELAY_MS.
  *   3. On the timer: presign a new URL, save playback position, swap src,
  *      restore position, resume if was playing.
  *   4. The timer re-arms itself after each refresh so sessions of any
  *      length are supported.
+ *   5. If playback fails anyway, e.g. because the URL expired early, the
+ *      URL is replaced and playback continues at the same position, up to
+ *      MAX_ERROR_RECOVERIES times in a row. Then onError is called.
  */
 export class AudioPlayer {
     private readonly audio = new Audio();
@@ -34,16 +45,26 @@ export class AudioPlayer {
     private generation = 0;
     private abortWait: (() => void) | null = null;
     private loading = false;
+    private errorRecoveries = 0;
+    private recoveryPosition = 0;
 
     // Callbacks wired by the UI layer
     onStateChange: (() => void) | null = null;
     onTimeUpdate: (() => void) | null = null;
     onEnded: (() => void) | null = null;
+    /** Playback failed and could not be recovered. */
+    onError: ((error: Error) => void) | null = null;
 
     constructor(private readonly s3: S3Browser) {
         this.audio.preload = 'metadata';
         this.audio.addEventListener('ended', () => this.onEnded?.());
-        this.audio.addEventListener('timeupdate', () => this.onTimeUpdate?.());
+        this.audio.addEventListener('timeupdate', () => {
+            if (this.errorRecoveries > 0 && this.audio.currentTime > this.recoveryPosition + RECOVERY_PROOF_SECONDS) {
+                this.errorRecoveries = 0;
+            }
+            this.onTimeUpdate?.();
+        });
+        this.audio.addEventListener('error', () => this.recoverFromError());
         this.audio.addEventListener('play', () => this.onStateChange?.());
         this.audio.addEventListener('pause', () => this.onStateChange?.());
     }
@@ -145,12 +166,13 @@ export class AudioPlayer {
         const generation = this.startGeneration();
         this.loading = true;
         this.currentKey = key;
+        this.errorRecoveries = 0;
 
         try {
-            const url = await this.s3.presignUrl(key, URL_EXPIRES_SECONDS);
+            const { url, expiresAt } = await this.s3.presignUrl(key);
             if (generation !== this.generation) return;
 
-            await this.loadUrl(url, atSeconds, autoplay, generation);
+            await this.loadUrl(url, expiresAt, atSeconds, autoplay, generation);
         } finally {
             // A failed load leaves nothing that could be saved
             if (generation === this.generation) this.loading = false;
@@ -161,8 +183,8 @@ export class AudioPlayer {
      * Sets the audio source and optionally resumes playback at `atSeconds`.
      * Returns without effect if a newer load or stop() made `generation` stale.
      */
-    private async loadUrl(url: string, atSeconds: number, autoplay: boolean, generation: number): Promise<void> {
-        this.urlExpiresAt = Date.now() + URL_EXPIRES_SECONDS * 1000;
+    private async loadUrl(url: string, expiresAt: number, atSeconds: number, autoplay: boolean, generation: number): Promise<void> {
+        this.urlExpiresAt = expiresAt;
 
         this.audio.src = url;
         this.audio.load();
@@ -209,11 +231,10 @@ export class AudioPlayer {
 
     private scheduleRefresh(): void {
         this.cancelRefreshTimer();
-        const msUntilRefresh = this.urlExpiresAt - Date.now() - REFRESH_BEFORE_EXPIRY_MS;
-        if (msUntilRefresh <= 0) {
-            void this.refreshUrl();
-            return;
-        }
+        const msLeft = this.urlExpiresAt - Date.now();
+        // Refresh early, but at most halfway through a short-lived URL
+        const margin = Math.min(REFRESH_BEFORE_EXPIRY_MS, msLeft / 2);
+        const msUntilRefresh = Math.max(msLeft - margin, MIN_REFRESH_DELAY_MS);
         this.refreshTimer = setTimeout(() => void this.refreshUrl(), msUntilRefresh);
     }
 
@@ -230,12 +251,12 @@ export class AudioPlayer {
         const savedTime = this.audio.currentTime;
 
         try {
-            const newUrl = await this.s3.presignUrl(key, URL_EXPIRES_SECONDS);
+            const { url: newUrl, expiresAt } = await this.s3.presignUrl(key);
             if (generation !== this.generation) return;
 
             // Swap URL while preserving playback position.
             // The browser will briefly buffer before resuming.
-            await this.loadUrl(newUrl, savedTime, wasPlaying, generation);
+            await this.loadUrl(newUrl, expiresAt, savedTime, wasPlaying, generation);
         } catch (err) {
             if (generation !== this.generation) return;
             this.loading = false;
@@ -243,6 +264,24 @@ export class AudioPlayer {
             // Retry in 30 s rather than leaving the player stalled
             this.refreshTimer = setTimeout(() => void this.refreshUrl(), 30_000);
         }
+    }
+
+    /**
+     * Replaces the URL after a playback error, e.g. when the URL has expired
+     * early, and continues at the same position. Gives up after
+     * MAX_ERROR_RECOVERIES attempts without progress.
+     */
+    private recoverFromError(): void {
+        // Errors while loading reject the load. Errors without a track are leftovers.
+        if (this.loading || !this.currentKey) return;
+
+        if (this.errorRecoveries >= MAX_ERROR_RECOVERIES) {
+            this.onError?.(new Error(this.audio.error?.message || 'Playback failed'));
+            return;
+        }
+        this.errorRecoveries++;
+        this.recoveryPosition = this.audio.currentTime;
+        void this.refreshUrl();
     }
 
     private cancelRefreshTimer(): void {

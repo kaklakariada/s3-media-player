@@ -32,6 +32,14 @@ const newPasswordRequired = (requiredAttributes: string[] = []) => challenge('NE
 const signedIn = (): Reply => ({
     body: { AuthenticationResult: { AccessToken: token(), IdToken: token(), RefreshToken: 'refresh', ExpiresIn: 3600 } },
 });
+const identity: Reply = { body: { IdentityId: 'eu-west-1:identity' } };
+/** AWS credentials from the Identity Pool, valid for `lifetimeMs`. */
+const credentialsFor = (lifetimeMs: number, accessKeyId = 'key'): Reply => ({
+    body: {
+        IdentityId: 'eu-west-1:identity',
+        Credentials: { AccessKeyId: accessKeyId, SecretKey: 'secret', SessionToken: 'session', Expiration: (Date.now() + lifetimeMs) / 1000 },
+    },
+});
 const invalidPassword: Reply = { status: 400, body: { __type: 'InvalidPasswordException', message: 'Too short' } };
 
 describe('AuthService', () => {
@@ -41,9 +49,11 @@ describe('AuthService', () => {
     beforeEach(() => {
         replies = [];
         requests = [];
-        vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
-            const operation = new Headers(init?.headers).get('x-amz-target')!.split('.')[1]!;
-            requests.push({ operation, body: JSON.parse(init!.body as string) });
+        // The Identity Pool client passes a Request, the Amplify client a URL and options
+        vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+            const request = new Request(input, init);
+            const operation = request.headers.get('x-amz-target')!.split('.')[1]!;
+            requests.push({ operation, body: JSON.parse(await request.text()) });
             const reply: Reply = operation === 'RevokeToken' ? { body: {} } : replies.shift()!;
             return new Response(JSON.stringify(reply.body), { status: reply.status ?? 200 });
         });
@@ -120,5 +130,55 @@ describe('AuthService', () => {
         replies = [passwordVerifier, challenge('SOFTWARE_TOKEN_MFA')];
 
         await expect(new AuthService().login('user', 'password')).rejects.toThrow('does not support');
+    });
+
+    describe('credentials', () => {
+        const MINUTE = 60_000;
+        const credentialRequests = () => requests.filter((r) => r.operation === 'GetCredentialsForIdentity').length;
+
+        async function signIn(): Promise<AuthService> {
+            replies.push(passwordVerifier, signedIn());
+            const auth = new AuthService();
+            await auth.login('user', 'password');
+            return auth;
+        }
+
+        it('reuses credentials that are valid long enough', async () => {
+            const auth = await signIn();
+            replies.push(identity, credentialsFor(60 * MINUTE, 'first'));
+
+            const first = await auth.getCredentials();
+            const second = await auth.getCredentials(30 * MINUTE);
+
+            expect(second.accessKeyId).toBe('first');
+            expect(second).toBe(first);
+            expect(credentialRequests()).toBe(1);
+        });
+
+        it('fetches new credentials when the cached ones expire too soon', async () => {
+            const auth = await signIn();
+            replies.push(identity, credentialsFor(10 * MINUTE, 'short'), credentialsFor(60 * MINUTE, 'long'));
+
+            const short = await auth.getCredentials(5 * MINUTE);
+            const long = await auth.getCredentials(15 * MINUTE);
+            const again = await auth.getCredentials(15 * MINUTE);
+
+            expect(short.accessKeyId).toBe('short');
+            expect(long.accessKeyId).toBe('long');
+            expect(again).toBe(long);
+            expect(credentialRequests()).toBe(2);
+        });
+
+        it('fetches new credentials after signing out and in', async () => {
+            const auth = await signIn();
+            replies.push(identity, credentialsFor(60 * MINUTE, 'first'));
+            await auth.getCredentials();
+
+            replies.push(passwordVerifier, signedIn(), identity, credentialsFor(60 * MINUTE, 'second'));
+            await auth.login('user', 'password');
+            const credentials = await auth.getCredentials();
+
+            expect(credentials.accessKeyId).toBe('second');
+        });
     });
 });

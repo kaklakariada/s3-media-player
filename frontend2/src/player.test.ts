@@ -169,6 +169,132 @@ describe('AudioPlayer', () => {
         expect(errors).toEqual([]);
     });
 
+    describe('URL expiry', () => {
+        function countPresigns(): { count: () => number } {
+            let calls = 0;
+            const presign = s3.presign;
+            s3.presign = (key) => { calls++; return presign(key); };
+            return { count: () => calls };
+        }
+
+        it('refreshes the URL shortly before it expires', async () => {
+            s3.lifetimeMs = 20 * 60_000;
+            const presigns = countPresigns();
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+            try {
+                await player.play(KEY);
+
+                await vi.advanceTimersByTimeAsync(14 * 60_000);
+                expect(presigns.count()).toBe(1);
+                // Only just past the refresh, before the 30 s load timeout of the refresh
+                await vi.advanceTimersByTimeAsync(60_100);
+
+                await expect.poll(() => presigns.count()).toBe(2);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it('refreshes a short-lived URL halfway', async () => {
+            s3.lifetimeMs = 8 * 60_000;
+            const presigns = countPresigns();
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+            try {
+                await player.play(KEY);
+
+                await vi.advanceTimersByTimeAsync(3 * 60_000);
+                expect(presigns.count()).toBe(1);
+                await vi.advanceTimersByTimeAsync(61_000);
+
+                await expect.poll(() => presigns.count()).toBe(2);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it('does not refresh in a loop when the URL is about to expire', async () => {
+            s3.lifetimeMs = 1000;
+            const presigns = countPresigns();
+
+            await player.play(KEY);
+            await new Promise((resolve) => setTimeout(resolve, 500));
+
+            expect(presigns.count()).toBe(1);
+        });
+    });
+
+    describe('playback errors', () => {
+        const elements = new Set<HTMLMediaElement>();
+        const audio = () => [...elements][0]!;
+        let presigns: number;
+        let player: AudioPlayer;
+
+        beforeEach(() => {
+            // Collects the audio element that the player creates
+            const proto = HTMLMediaElement.prototype;
+            const addListener = proto.addEventListener;
+            vi.spyOn(proto, 'addEventListener').mockImplementation(function (this: HTMLMediaElement, ...args: Parameters<typeof addListener>) {
+                elements.add(this);
+                return addListener.apply(this, args);
+            });
+            elements.clear();
+            presigns = 0;
+            s3.presign = async () => { presigns++; return AUDIO_URL; };
+            player = new AudioPlayer(s3.asS3Browser());
+        });
+
+        afterEach(() => player.stop());
+
+        async function failAndWaitForRecovery(expectedPresigns: number): Promise<void> {
+            audio().dispatchEvent(new Event('error'));
+            await expect.poll(() => presigns).toBe(expectedPresigns);
+            await expect.poll(() => player.isLoading).toBe(false);
+        }
+
+        it('replaces the URL and continues at the same position', async () => {
+            await player.restore(KEY, 1, false);
+
+            await failAndWaitForRecovery(2);
+
+            expect(player.currentTrackKey).toBe(KEY);
+            expect(player.currentTime).toBeCloseTo(1, 1);
+            expect(player.isPlaying).toBe(false);
+        });
+
+        it('resumes playback if the track was playing', async () => {
+            await player.restore(KEY, 0.5, true);
+
+            await failAndWaitForRecovery(2);
+
+            expect(player.isPlaying).toBe(true);
+        });
+
+        it('gives up after repeated errors without progress', async () => {
+            const onError = vi.fn();
+            player.onError = onError;
+            await player.restore(KEY, 1, false);
+
+            await failAndWaitForRecovery(2);
+            await failAndWaitForRecovery(3);
+            expect(onError).not.toHaveBeenCalled();
+            audio().dispatchEvent(new Event('error'));
+            await new Promise((resolve) => setTimeout(resolve, 100));
+
+            expect(onError).toHaveBeenCalledTimes(1);
+            expect(presigns).toBe(3);
+        });
+
+        it('ignores errors without a track', async () => {
+            await player.play(KEY);
+            player.stop();
+
+            audio().dispatchEvent(new Event('error'));
+            await new Promise((resolve) => setTimeout(resolve, 100));
+
+            expect(presigns).toBe(1);
+        });
+    });
+
     describe('races', () => {
         const OTHER = 'music/other.mp3';
         const urlOf = (key: string) => `${AUDIO_URL}?key=${encodeURIComponent(key)}`;

@@ -78,6 +78,10 @@ export class App {
             this.savePlayerStateThrottled();
         };
         this.player.onEnded = () => this.playNext();
+        this.player.onError = (err) => {
+            console.error('[App] Playback failed', err);
+            this.showRestoreNotice(`Playback failed: ${errorMessage(err)}`);
+        };
 
         void this.init();
     }

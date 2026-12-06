@@ -4,6 +4,10 @@ import { fromCognitoIdentityPool } from '@aws-sdk/credential-provider-cognito-id
 import config from './config';
 
 type CredentialProvider = ReturnType<typeof fromCognitoIdentityPool>;
+type Credentials = Awaited<ReturnType<CredentialProvider>>;
+
+/** Default for getCredentials(): requests without a need for a long lifetime. */
+const DEFAULT_MIN_CREDENTIAL_LIFETIME_MS = 60_000;
 
 export type LoginResult = { status: 'success' } | { status: 'newPasswordRequired' };
 
@@ -26,13 +30,15 @@ Amplify.configure({
  *      completeNewPassword() first.
  *   2. getCredentials()  → exchanges the current ID token for temporary AWS
  *                          credentials via the Identity Pool
- *   3. The credential provider is cached by ID token. When Amplify refreshes
+ *   3. The credentials are cached until they are about to expire. The
+ *      credential provider is cached by ID token. When Amplify refreshes
  *      the tokens (via the refresh token), a new provider is created with the
  *      updated token so Identity Pool credentials stay current.
  */
 export class AuthService {
     private cachedIdToken: string | null = null;
     private credProvider: CredentialProvider | null = null;
+    private cachedCredentials: Credentials | null = null;
     private newPasswordPending = false;
     private signingOut: Promise<void> = Promise.resolve();
 
@@ -59,6 +65,7 @@ export class AuthService {
         this.newPasswordPending = false;
         this.cachedIdToken = null;
         this.credProvider = null;
+        this.cachedCredentials = null;
         this.signingOut = this.signingOut.then(() => signOut());
         return this.signingOut;
     }
@@ -75,12 +82,17 @@ export class AuthService {
      * Returns temporary AWS credentials derived from the current Cognito session.
      * Caches the Identity Pool credential provider; recreates it when the
      * Cognito ID token has been refreshed.
+     *
+     * The credentials stay valid for at least `minLifetimeMs`. Cached
+     * credentials that expire sooner are replaced by new ones. Anything signed
+     * with them, e.g. a presigned URL, stops working when they expire.
      */
-    async getCredentials(): Promise<Awaited<ReturnType<CredentialProvider>>> {
+    async getCredentials(minLifetimeMs = DEFAULT_MIN_CREDENTIAL_LIFETIME_MS): Promise<Credentials> {
         const idToken = await this.getIdToken();
 
         if (idToken !== this.cachedIdToken || !this.credProvider) {
             this.cachedIdToken = idToken;
+            this.cachedCredentials = null;
             const loginKey = `cognito-idp.${config.region}.amazonaws.com/${config.userPoolId}`;
             this.credProvider = fromCognitoIdentityPool({
                 clientConfig: { region: config.region },
@@ -89,7 +101,14 @@ export class AuthService {
             });
         }
 
-        return this.credProvider();
+        const cached = this.cachedCredentials;
+        if (cached && lifetimeMs(cached) >= minLifetimeMs) return cached;
+
+        const provider = this.credProvider;
+        const credentials = await provider();
+        // Do not keep credentials of a user who signed out in the meantime
+        if (provider === this.credProvider) this.cachedCredentials = credentials;
+        return credentials;
     }
 
     /** Throws for all other steps, as this app cannot complete them. */
@@ -113,4 +132,9 @@ export class AuthService {
         if (!tokens?.idToken) throw new Error('Not logged in');
         return tokens.idToken.toString();
     }
+}
+
+/** Remaining validity of credentials, infinite if they do not expire. */
+function lifetimeMs(credentials: Credentials): number {
+    return credentials.expiration ? credentials.expiration.getTime() - Date.now() : Number.POSITIVE_INFINITY;
 }
