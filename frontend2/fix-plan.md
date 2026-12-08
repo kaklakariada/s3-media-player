@@ -17,9 +17,9 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 | B6 | Listing stops at 1000 entries | Medium | S | | Fix | | Done |
 | B7 | Stale listing overwrites newer one | Medium | S | | Fix | | Done |
 | B8 | Listing errors look like empty folders | Medium | S | | Fix | | Done |
-| S1 | Sign-out keeps refresh token valid | Medium | S | | Fix | | Open |
-| S2 | S3 client keeps credentials after sign-out | Low | S | | Fix (cheap) | | Open |
-| S3 | Player state survives sign-out | Low | S | | Fix | | Open |
+| S1 | Sign-out keeps refresh token valid | Medium | S | | Fix | | Done |
+| S2 | S3 client keeps credentials after sign-out | Low | S | | Fix (cheap) | | Done |
+| S3 | Player state survives sign-out | Low | S | | Fix | | Done |
 | S4 | No CSP or security headers | Medium | M | | Fix | | Open |
 | S5 | Weak password policy | Medium | S | B1 | Fix | | Open |
 | S6 | MFA is off | Medium | L | B1 | Optional | | Open |
@@ -63,7 +63,10 @@ Last checked: 2026-12-06 against branch `fix-frontend2`. Status values: Open, In
 - **C2 Done.** Each row has a `data-key`, and `updatePlayerBar()` toggles the `playing` class on the existing rows instead of rebuilding the list. Test in `app.test.ts` fails on the old code.
 - **C3 Done.** Each row has a `<button>`, disabled for files that cannot be played, so tabbing skips them. The playing row has `aria-current`. Previous, play/pause (follows the state), next, seek bar and volume bar have `aria-label`s. A `:focus-visible` outline is added for all controls. Tests in `app.test.ts` use real keyboard input. Not checked: how the new row styles look in a browser.
 - **M1 Done.** `pointerdown` starts seeking, `pointerup` and `pointercancel` end it. On `pointerup` the new position is applied before the bar follows the playback again, so the thumb does not jump. `change` still seeks, for the keyboard. Tests in `app.test.ts`, including a real mouse click and the keyboard. Three of them fail on the old code. Not checked: a real touch drag on a phone.
-- **Next:** the browsing step is finished. Open: sign-out S1-S3, deployment T3, M8, S4, S5, S7, S6, and cleanup C1, C4-C6, T2.
+- **S1 Done, except the manual check.** `logout()` already revoked the refresh token through Amplify `signOut()`. New: a test that signing out offline still clears the local session, and `enableTokenRevocation: true` in `infrastructure/lib/auth.ts` with an infrastructure test. Still to check: the stack must be deployed, and the old refresh token must be rejected after sign-out.
+- **S2 Done.** `S3Browser` no longer keeps a client, and `AuthService` clears its credential cache on sign-out. The auth test "fetches new credentials after signing out and in" covers it.
+- **S3 Done.** Signing out on purpose clears the saved track and position, and keeps the volume. An expired session keeps the state. Tests in `app.test.ts`. The App tests now stop their players after each test, because a running player saved its state into the next test.
+- **Next:** deployment and infrastructure: T3, M8, S4, S5, S7, S6, then cleanup C1, C4-C6, T2.
 
 ## Order of work
 

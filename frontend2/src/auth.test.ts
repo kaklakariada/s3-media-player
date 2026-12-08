@@ -44,16 +44,19 @@ const invalidPassword: Reply = { status: 400, body: { __type: 'InvalidPasswordEx
 
 describe('AuthService', () => {
     let replies: Reply[];
+    let revokeFails: boolean;
     let requests: { operation: string; body: Record<string, unknown> }[];
 
     beforeEach(() => {
         replies = [];
+        revokeFails = false;
         requests = [];
         // The Identity Pool client passes a Request, the Amplify client a URL and options
         vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
             const request = new Request(input, init);
             const operation = request.headers.get('x-amz-target')!.split('.')[1]!;
             requests.push({ operation, body: JSON.parse(await request.text()) });
+            if (operation === 'RevokeToken' && revokeFails) throw new TypeError('Failed to fetch');
             const reply: Reply = operation === 'RevokeToken' ? { body: {} } : replies.shift()!;
             return new Response(JSON.stringify(reply.body), { status: reply.status ?? 200 });
         });
@@ -94,6 +97,19 @@ describe('AuthService', () => {
 
         expect(requests[requests.length - 1]!).toMatchObject({ operation: 'RevokeToken', body: { Token: 'refresh' } });
         await expect(auth.restoreSession()).rejects.toThrow('Not logged in');
+    });
+
+    it('has no session after signing out offline, although the refresh token could not be revoked', async () => {
+        replies = [passwordVerifier, signedIn()];
+        const auth = new AuthService();
+        await auth.login('user', 'password');
+        revokeFails = true;
+
+        await auth.logout();
+
+        expect(requests[requests.length - 1]!.operation).toBe('RevokeToken');
+        await expect(auth.restoreSession()).rejects.toThrow('Not logged in');
+        expect(localStorage.length).toBe(0);
     });
 
     it('signs in while another session is stored', async () => {

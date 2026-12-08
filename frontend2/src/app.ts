@@ -553,12 +553,17 @@ export class App {
         this.render();
     }
 
+    /**
+     * Signs out on purpose. The next user must not see the track of this one,
+     * so only the volume stays. An expired session keeps the state, see
+     * expireSession().
+     */
     private signOut(): void {
         this.navigationId++;
-        this.savePlayerState();
         void this.auth.logout();
         this.player.stop();
         this.queue = [];
+        this.writePersistedState({ volume: this.player.volume, trackKey: null, currentTime: 0, wasPlaying: false });
         this.view = 'login';
         this.render();
     }

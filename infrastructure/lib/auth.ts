@@ -66,6 +66,8 @@ If you have any questions, please contact ${props.contactEmailAddress}`
       userPoolId: userPool.ref,
       allowedOAuthFlowsUserPoolClient: false,
       refreshTokenValidity: 30, // days
+      // Sign-out of the frontends revokes the refresh token, so it cannot be used afterwards
+      enableTokenRevocation: true,
       accessTokenValidity: 2, // hours
       idTokenValidity: 2, // hours
       tokenValidityUnits: {

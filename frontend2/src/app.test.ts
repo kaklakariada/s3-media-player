@@ -26,7 +26,11 @@ describe('fmtTime', () => {
 });
 
 describe('App', () => {
+    const players: AudioPlayer[] = [];
+
     afterEach(() => {
+        // A player that keeps running would save its state into the next test
+        players.splice(0).forEach((player) => player.stop());
         document.body.replaceChildren();
         localStorage.clear();
         vi.restoreAllMocks();
@@ -38,6 +42,7 @@ describe('App', () => {
     function mountApp(auth: FakeAuthService, s3: FakeS3Browser): HTMLElement {
         const root = document.body.appendChild(document.createElement('div'));
         lastPlayer = new AudioPlayer(s3.asS3Browser());
+        players.push(lastPlayer);
         new App(auth.asAuthService(), s3.asS3Browser(), lastPlayer).mount(root);
         return root;
     }
@@ -319,6 +324,47 @@ describe('App', () => {
             expect(root.querySelector('.play-pause')?.getAttribute('aria-label')).toBe('Pause');
             expect(rows(root)[1]!.getAttribute('aria-current')).toBe('true');
             expect(rows(root)[0]!.hasAttribute('aria-current')).toBe(false);
+        });
+    });
+
+    describe('signing out', () => {
+        const stateKey = 's3-media-player:state';
+
+        async function mountPlaying(): Promise<{ root: HTMLElement; auth: FakeAuthService }> {
+            localStorage.setItem(stateKey, JSON.stringify({ volume: 0.4, trackKey: 'album/a.mp3', currentTime: 0.5, wasPlaying: false }));
+            const auth = new FakeAuthService();
+            auth.loggedIn = true;
+            const s3 = new FakeS3Browser();
+            s3.folders.set('', [folderItem('album/')]);
+            s3.folders.set('album/', [fileItem('album/a.mp3')]);
+            const root = mountApp(auth, s3);
+            await expect.poll(() => lastPlayer.currentTrackKey).toBe('album/a.mp3');
+            return { root, auth };
+        }
+
+        it('forgets the track but keeps the volume', async () => {
+            const { root } = await mountPlaying();
+
+            (root.querySelector('.sign-out-btn') as HTMLButtonElement).click();
+            await new Promise((resolve) => setTimeout(resolve, 100));
+
+            expect(JSON.parse(localStorage.getItem(stateKey)!)).toEqual({ volume: 0.4, trackKey: null, currentTime: 0, wasPlaying: false });
+        });
+
+        it('shows the next user the bucket root without a track', async () => {
+            const { root, auth } = await mountPlaying();
+            (root.querySelector('.sign-out-btn') as HTMLButtonElement).click();
+            await expect.poll(() => root.querySelector('#login-form')).not.toBeNull();
+
+            const form = root.querySelector('#login-form') as HTMLFormElement;
+            (form.querySelector('input[name=username]') as HTMLInputElement).value = 'bob';
+            (form.querySelector('input[name=password]') as HTMLInputElement).value = 'secret';
+            form.requestSubmit();
+
+            await expect.poll(() => root.querySelector('.file-list .name')?.textContent).toBe('album');
+            expect(auth.loggedIn).toBe(true);
+            expect(lastPlayer.currentTrackKey).toBeNull();
+            expect(root.querySelector('.track-name')?.textContent).toBe('No track selected');
         });
     });
 
