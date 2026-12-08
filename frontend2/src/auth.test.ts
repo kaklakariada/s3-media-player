@@ -109,7 +109,7 @@ describe('AuthService', () => {
 
         expect(requests[requests.length - 1]!.operation).toBe('RevokeToken');
         await expect(auth.restoreSession()).rejects.toThrow('Not logged in');
-        expect(localStorage.length).toBe(0);
+        expect(localStorage).toHaveLength(0);
     });
 
     it('signs in while another session is stored', async () => {

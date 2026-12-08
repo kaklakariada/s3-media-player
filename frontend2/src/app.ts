@@ -312,37 +312,34 @@ export class App {
             return ul;
         }
 
-        for (const item of items) {
-            const icon = item.isFolder ? '📁' : (item.isAudio ? '🎵' : '📄');
-            const li = el('li', { class: item.isFolder ? 'folder' : (item.isAudio ? 'file' : 'file other'), 'data-key': item.key });
-            // A button makes the row reachable and usable by keyboard. Files that cannot be played are disabled.
-            const button = el('button', { type: 'button', class: 'row-btn' }, [
-                el('span', { class: 'icon', 'aria-hidden': 'true' }, [icon]),
-                el('span', { class: 'name' }, [item.name]),
-            ]);
-            li.appendChild(button);
+        ul.append(...items.map((item) => this.buildRow(item)));
+        return ul;
+    }
 
-            if (this.player.currentTrackKey === item.key) {
-                li.classList.add('playing');
-                li.setAttribute('aria-current', 'true');
-            }
+    private buildRow(item: S3Item): HTMLLIElement {
+        const { icon, className } = rowAppearance(item);
+        const li = el('li', { class: className, 'data-key': item.key });
+        // A button makes the row reachable and usable by keyboard. Files that cannot be played are disabled.
+        const button = el('button', { type: 'button', class: 'row-btn' }, [
+            el('span', { class: 'icon', 'aria-hidden': 'true' }, [icon]),
+            el('span', { class: 'name' }, [item.name]),
+        ]);
+        li.appendChild(button);
+        markPlaying(li, this.player.currentTrackKey === item.key);
 
-            if (item.isFolder) {
-                button.addEventListener('click', () => void this.navigate(item.key));
-            } else if (item.isAudio) {
-                button.addEventListener('click', () => {
-                    // The queue is the folder that the track was picked from
-                    this.queue = this.audioFiles(this.browserState.items);
-                    void this.playItem(item);
-                });
-            } else {
-                button.disabled = true;
-            }
-
-            ul.appendChild(li);
+        if (item.isFolder) {
+            button.addEventListener('click', () => void this.navigate(item.key));
+        } else if (item.isAudio) {
+            button.addEventListener('click', () => {
+                // The queue is the folder that the track was picked from
+                this.queue = this.audioFiles(this.browserState.items);
+                void this.playItem(item);
+            });
+        } else {
+            button.disabled = true;
         }
 
-        return ul;
+        return li;
     }
 
     // -------------------------------------------------------------------------
@@ -444,11 +441,8 @@ export class App {
 
         // Move the highlight in the file list, without rebuilding it
         if (this.view === 'browser') {
-            for (const row of this.mainEl.querySelectorAll('.file-list li[data-key]')) {
-                const playing = row.getAttribute('data-key') === key;
-                row.classList.toggle('playing', playing);
-                if (playing) row.setAttribute('aria-current', 'true');
-                else row.removeAttribute('aria-current');
+            for (const row of this.mainEl.querySelectorAll<HTMLElement>('.file-list li[data-key]')) {
+                markPlaying(row, row.dataset.key === key);
             }
         }
     }
@@ -673,6 +667,20 @@ export class App {
 // -------------------------------------------------------------------------
 // Helpers
 // -------------------------------------------------------------------------
+
+/** Icon and CSS class of a row in the file list. */
+function rowAppearance(item: S3Item): { icon: string; className: string } {
+    if (item.isFolder) return { icon: '📁', className: 'folder' };
+    if (item.isAudio) return { icon: '🎵', className: 'file' };
+    return { icon: '📄', className: 'file other' };
+}
+
+/** Highlights the row of the current track, also for screen readers. */
+function markPlaying(row: HTMLElement, playing: boolean): void {
+    row.classList.toggle('playing', playing);
+    if (playing) row.setAttribute('aria-current', 'true');
+    else row.removeAttribute('aria-current');
+}
 
 /** Creates a DOM element with optional attributes and text/node children. */
 function el<K extends keyof HTMLElementTagNameMap>(
