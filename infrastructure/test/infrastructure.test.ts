@@ -2,28 +2,42 @@ import { Template } from 'aws-cdk-lib/assertions';
 import * as cdk from 'aws-cdk-lib';
 import Infrastructure = require('../lib/infrastructure-stack');
 
-function createStack() {
+function synthesize(): Template {
   const app = new cdk.App();
-  return new Infrastructure.InfrastructureStack(app, 'MyTestStack', {
+  const stack = new Infrastructure.InfrastructureStack(app, 'MyTestStack', {
     domain: "domain",
     hostedZoneName: "hostedZone",
     sslCertificateArn: "arn:aws:acm:us-east-1:000000000000:certificate/test",
     contactEmailAddress: "email",
     mediaBucket: "bucket"
   });
+  return Template.fromStack(stack);
 }
 
-test('Token revocation is enabled', () => {
-  Template.fromStack(createStack()).hasResourceProperties('AWS::Cognito::UserPoolClient', {
-    EnableTokenRevocation: true
-  });
-});
+describe('InfrastructureStack', () => {
+  let template: Template;
 
-test('Empty Stack', () => {
-  // WHEN
-  const stack = createStack();
-  // THEN
-  Template.fromStack(stack).templateMatches({
-    "Resources": {}
+  beforeAll(() => {
+    template = synthesize();
+  });
+
+  test('applies the password policy', () => {
+    template.hasResourceProperties('AWS::Cognito::UserPool', {
+      Policies: {
+        PasswordPolicy: {
+          MinimumLength: 6,
+          RequireLowercase: true,
+          RequireNumbers: false,
+          RequireSymbols: true,
+          RequireUppercase: true
+        }
+      }
+    });
+  });
+
+  test('revokes refresh tokens on sign-out', () => {
+    template.hasResourceProperties('AWS::Cognito::UserPoolClient', {
+      EnableTokenRevocation: true
+    });
   });
 });

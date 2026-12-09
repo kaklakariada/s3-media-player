@@ -39,7 +39,7 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 | C5 | Stricter linting | Style | S | | Optional | | Open |
 | C6 | README corrections | Docs | S | | Fix | | Open |
 | T2 | Broader test coverage | Quality | M | T1 | Optional | | Open |
-| T3 | Infrastructure test checks nothing | Quality | S | | Fix if doing S4 or S5 | | Open |
+| T3 | Infrastructure test checks nothing | Quality | S | | Fix if doing S4 or S5 | | Done |
 
 ## Progress
 
@@ -66,7 +66,8 @@ Last checked: 2026-12-06 against branch `fix-frontend2`. Status values: Open, In
 - **S1 Done, except the manual check.** `logout()` already revoked the refresh token through Amplify `signOut()`. New: a test that signing out offline still clears the local session, and `enableTokenRevocation: true` in `infrastructure/lib/auth.ts` with an infrastructure test. Still to check: the stack must be deployed, and the old refresh token must be rejected after sign-out.
 - **S2 Done.** `S3Browser` no longer keeps a client, and `AuthService` clears its credential cache on sign-out. The auth test "fetches new credentials after signing out and in" covers it.
 - **S3 Done.** Signing out on purpose clears the saved track and position, and keeps the volume. An expired session keeps the state. Tests in `app.test.ts`. The App tests now stop their players after each test, because a running player saved its state into the next test.
-- **Next:** deployment and infrastructure: T3, M8, S4, S5, S7, S6, then cleanup C1, C4-C6, T2.
+- **T3 Done.** The test that matched any stack is replaced by assertions for the password policy and token revocation. The password policy assertion has the current values, so S5 must update it. There are no response headers yet, so S4 must add that assertion.
+- **Next:** deployment and infrastructure: M8, S4, S5, S7, S6, then cleanup C1, C4-C6, T2.
 
 ## Order of work
 
