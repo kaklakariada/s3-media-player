@@ -31,7 +31,7 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 | M5 | Blank screen during session restore | Low | S | | Fix | | Done |
 | M6 | Failed login clears username | Low | S | | Fix | | Done |
 | M7 | Non-audio files shown as music (changed: shown, but not playable) | Low | S | | Fix | | Done |
-| M8 | No `Cache-Control` on deploy | Low | S | | Fix | | Open |
+| M8 | No `Cache-Control` on deploy | Low | S | | Fix | | Done |
 | C1 | Split `app.ts` | Style | M | B5, B8 | Optional | | Open |
 | C2 | File list rebuilt on play/pause | Style | S | | Fix | | Done |
 | C3 | Not usable by keyboard | Medium | S | | Fix | | Done |
@@ -43,7 +43,7 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 
 ## Progress
 
-Last checked: 2026-12-06 against branch `fix-frontend2`. Status values: Open, In progress, Done, Skipped.
+Last checked: 2026-12-10 against branch `fix-frontend2`. Status values: Open, In progress, Done, Skipped.
 
 - **T1 Done.** Vitest browser mode with Playwright (Chromium and Firefox), real `<audio>` element with `src/test/silence.mp3`, fake `AuthService`/`S3Browser` in `src/test/fakes.ts`, autoplay flags set, coverage on Chromium only, CI installs both browsers. `npx vitest run` passes (58 tests, 2 expected failures). Not verified: whether the fake `presignUrl` can be delayed, which B3 needs.
 - **B1 Done.** `AuthService.login()` returns `newPasswordRequired`, `completeNewPassword()` is implemented, `app.ts` has a `newPassword` view with confirmation field, policy errors, retry and back to login. Other challenges and required attributes throw a clear error. Covered by tests in `auth.test.ts` and `app.test.ts`. Auth now uses aws-amplify v6 (`ee4a69e`), so the wording of B1, B2, S1 and S2 refers to the old `amazon-cognito-identity-js` code. S1 appears to be partly done, because `logout()` calls Amplify `signOut()`, which revokes the refresh token, but `enableTokenRevocation` in the infrastructure is not checked yet.
@@ -67,7 +67,8 @@ Last checked: 2026-12-06 against branch `fix-frontend2`. Status values: Open, In
 - **S2 Done.** `S3Browser` no longer keeps a client, and `AuthService` clears its credential cache on sign-out. The auth test "fetches new credentials after signing out and in" covers it.
 - **S3 Done.** Signing out on purpose clears the saved track and position, and keeps the volume. An expired session keeps the state. Tests in `app.test.ts`. The App tests now stop their players after each test, because a running player saved its state into the next test.
 - **T3 Done.** The test that matched any stack is replaced by assertions for the password policy and token revocation. The password policy assertion has the current values, so S5 must update it. There are no response headers yet, so S4 must add that assertion.
-- **Next:** deployment and infrastructure: M8, S4, S5, S7, S6, then cleanup C1, C4-C6, T2.
+- **M8 Done, except the manual check.** `deploy.js` uploads `assets/` with a max-age of one year and `immutable`, then all other files with `no-cache`. It uses `aws s3 cp` instead of `sync`, so every deployment sets the headers. Checked with a stub `aws` command only. Still to check: the response headers after a deployment.
+- **Next:** deployment and infrastructure: S4, S5, S7, S6, then cleanup C1, C4-C6, T2.
 
 ## Order of work
 

@@ -79,6 +79,8 @@ Then run:
 npm run deploy       # build + upload to v2/ + invalidate the CloudFront cache for /v2/*
 ```
 
+The files in `assets/` have a content hash in their name, so they are uploaded with `Cache-Control: public, max-age=31536000, immutable`. All other files, e.g. `index.html`, are uploaded with `Cache-Control: no-cache`.
+
 Open `https://<your domain>/v2/index.html`. The URL must include `index.html`, because CloudFront only applies the default root object to the bucket root.
 
 ## Architecture
