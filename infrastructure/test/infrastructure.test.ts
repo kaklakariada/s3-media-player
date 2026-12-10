@@ -25,7 +25,7 @@ describe('InfrastructureStack', () => {
     template.hasResourceProperties('AWS::Cognito::UserPool', {
       Policies: {
         PasswordPolicy: {
-          MinimumLength: 6,
+          MinimumLength: 12,
           RequireLowercase: true,
           RequireNumbers: false,
           RequireSymbols: true,

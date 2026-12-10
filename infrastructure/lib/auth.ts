@@ -52,7 +52,7 @@ If you have any questions, please contact ${props.contactEmailAddress}`
       enabledMfas: [],
       policies: {
         passwordPolicy: {
-          minimumLength: 6,
+          minimumLength: 12,
           requireLowercase: true,
           requireNumbers: false,
           requireSymbols: true,
