@@ -20,7 +20,7 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 | S1 | Sign-out keeps refresh token valid | Medium | S | | Fix | | Done |
 | S2 | S3 client keeps credentials after sign-out | Low | S | | Fix (cheap) | | Done |
 | S3 | Player state survives sign-out | Low | S | | Fix | | Done |
-| S4 | No CSP or security headers | Medium | M | | Fix | | Open |
+| S4 | No CSP or security headers (postponed until deployed to the root) | Medium | M | Deployment to the root | Fix | | Open |
 | S5 | Weak password policy | Medium | S | B1 | Fix | | Open |
 | S6 | MFA is off | Medium | L | B1 | Optional | | Open |
 | S7 | CORS allows any origin | Low | S | | Optional | | Open |
@@ -68,7 +68,8 @@ Last checked: 2026-12-10 against branch `fix-frontend2`. Status values: Open, In
 - **S3 Done.** Signing out on purpose clears the saved track and position, and keeps the volume. An expired session keeps the state. Tests in `app.test.ts`. The App tests now stop their players after each test, because a running player saved its state into the next test.
 - **T3 Done.** The test that matched any stack is replaced by assertions for the password policy and token revocation. The password policy assertion has the current values, so S5 must update it. There are no response headers yet, so S4 must add that assertion.
 - **M8 Done, except the manual check.** `deploy.js` uploads `assets/` with a max-age of one year and `immutable`, then all other files with `no-cache`. It uses `aws s3 cp` instead of `sync`, so every deployment sets the headers. Checked with a stub `aws` command only. Still to check: the response headers after a deployment.
-- **Next:** deployment and infrastructure: S4, S5, S7, S6, then cleanup C1, C4-C6, T2.
+- **S4 Postponed** until `frontend2` is deployed to the bucket root. A trial implementation for `v2/*` was reverted, see the notes under S4.
+- **Next:** deployment and infrastructure: S5, S7, S6, then cleanup C1, C4-C6, T2.
 
 ## Order of work
 
@@ -162,10 +163,13 @@ Last checked: 2026-12-10 against branch `fix-frontend2`. Status values: Open, In
 - **Done when:** a second user does not see the first user's track.
 
 ### S4: No CSP or security headers
-- `infrastructure/lib/static-content.ts`: add a `ResponseHeadersPolicy` with HSTS, `X-Content-Type-Options`, frame protection, referrer policy and CSP.
-- Apply it to a separate `v2/*` behavior, so the old frontend is not broken.
-- CSP must allow the Cognito and Cognito Identity endpoints in `connect-src`, and the media bucket in `connect-src` and `media-src`.
-- Limit: both apps share one origin, so full protection only comes once the old frontend is gone.
+**Postponed** until `frontend2` is deployed to the bucket root and replaces the old frontend. Then no separate `v2/*` behavior is needed, and the old frontend cannot break. Moving to the root is not part of this plan yet.
+
+- `infrastructure/lib/static-content.ts`: add a `ResponseHeadersPolicy` with HSTS, `X-Content-Type-Options`, frame protection, referrer policy and CSP, and apply it to the default behavior.
+- Add assertions for the headers to the infrastructure tests.
+- This CSP worked with the built app in Chromium and Firefox, with faked AWS responses:
+  `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://cognito-idp.<region>.amazonaws.com https://cognito-identity.<region>.amazonaws.com https://<bucket>.s3.<region>.amazonaws.com; media-src https://<bucket>.s3.<region>.amazonaws.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`
+- For a bucket with a dot in its name, the AWS SDK uses `https://s3.<region>.amazonaws.com/<bucket>/` instead. Handle this only if such buckets must be supported.
 - **Done when:** login, listing and playback work with no CSP violations in the browser console.
 
 ### S5: Weak password policy
