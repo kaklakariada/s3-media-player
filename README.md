@@ -53,27 +53,19 @@ export const CONFIG: InfrastructureConfig = {
 
 #### Setup bucket CORS configuration
 
-Add the following CORS configuration to `my-media-bucket`:
+The web app reads the media bucket from the browser, so the bucket needs a CORS configuration that allows the origins of the app:
 
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<CORSConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
-    <CORSRule>
-        <AllowedOrigin>*</AllowedOrigin>
-        <AllowedMethod>GET</AllowedMethod>
-        <AllowedHeader>*</AllowedHeader>
-        <MaxAgeSeconds>3000</MaxAgeSeconds>
-    </CORSRule>
-</CORSConfiguration>
-```
+* `https://media.example.com`: the deployed app, use your `domain`
+* `http://localhost:5173`: local development of `frontend2`
+* `http://localhost:3000`: local development of `frontend`
 
-You can do this by executing the following command:
+Remove the origins that you don't need. Then apply the configuration with the following command. It replaces any existing CORS configuration of the bucket.
 
 ```sh
 aws s3api put-bucket-cors --bucket my-media-bucket --cors-configuration '{
   "CORSRules": [
     {
-      "AllowedOrigins": ["*"],
+      "AllowedOrigins": ["https://media.example.com", "http://localhost:5173", "http://localhost:3000"],
       "AllowedHeaders": ["*"],
       "AllowedMethods": ["GET"],
       "MaxAgeSeconds": 3000

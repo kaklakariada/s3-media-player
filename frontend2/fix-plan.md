@@ -22,8 +22,8 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 | S3 | Player state survives sign-out | Low | S | | Fix | | Done |
 | S4 | No CSP or security headers (postponed until deployed to the root) | Medium | M | Deployment to the root | Fix | | Open |
 | S5 | Weak password policy | Medium | S | B1 | Fix | | Done |
-| S6 | MFA is off | Medium | L | B1 | Optional | | Open |
-| S7 | CORS allows any origin | Low | S | | Optional | | Open |
+| S6 | MFA is off | Medium | L | B1 | Optional | | Skipped |
+| S7 | CORS allows any origin | Low | S | | Optional | | In progress |
 | M1 | Seek bar can freeze | Low | S | | Fix | | Done |
 | M2 | Saved position gets overwritten | Low | S | B3 | Fix | | Done |
 | M3 | Unhandled `play()` rejection | Low | S | B3 | Fix | | Done |
@@ -70,7 +70,9 @@ Last checked: 2026-12-10 against branch `fix-frontend2`. Status values: Open, In
 - **M8 Done, except the manual check.** `deploy.js` uploads `assets/` with a max-age of one year and `immutable`, then all other files with `no-cache`. It uses `aws s3 cp` instead of `sync`, so every deployment sets the headers. Checked with a stub `aws` command only. Still to check: the response headers after a deployment.
 - **S4 Postponed** until `frontend2` is deployed to the bucket root. A trial implementation for `v2/*` was reverted, see the notes under S4.
 - **S5 Done, except the manual check.** The minimum password length is 12 instead of 6, the other rules are unchanged. Still to check after deploying the stack: a short password is rejected.
-- **Next:** deployment and infrastructure: S7, S6, then cleanup C1, C4-C6, T2.
+- **S7 In progress.** The root `README.md` lists the app's domain, `http://localhost:5173` and `http://localhost:3000` as allowed origins instead of `*`. The XML example is removed, so the origins are listed only once. The media bucket still allows `*` (checked on 2026-12-10). Still to do: apply the configuration to the bucket, then check listing and playback from the deployed app and from local development.
+- **S6 Skipped** for now.
+- **Next:** cleanup C1, C4-C6, T2.
 
 ## Order of work
 
