@@ -127,10 +127,6 @@ export class AudioPlayer {
         this.onStateChange?.();
     }
 
-    seekTo(seconds: number): void {
-        this.audio.currentTime = seconds;
-    }
-
     seekToPct(pct: number): void {
         const d = this.audio.duration;
         if (Number.isFinite(d) && d > 0) {
@@ -163,8 +159,10 @@ export class AudioPlayer {
         return this.audio.currentTime;
     }
 
+    /** 0 until the audio element knows the duration. It reports NaN then. */
     get duration(): number {
-        return this.audio.duration ?? 0;
+        const duration = this.audio.duration;
+        return Number.isFinite(duration) ? duration : 0;
     }
 
     // -------------------------------------------------------------------------
@@ -344,6 +342,6 @@ function logSignedUrl(key: string, expiresAt: number, reason: string): void {
     log.info(`Signed a URL for ${key}, valid until ${clockTime(expiresAt)} (reason: ${reason})`);
 }
 
-export function clampVolume(level: number): number {
+function clampVolume(level: number): number {
     return Math.min(1, Math.max(0, level));
 }

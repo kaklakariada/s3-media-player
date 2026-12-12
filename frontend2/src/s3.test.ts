@@ -31,7 +31,7 @@ describe('S3Browser.list', () => {
         const urls: URL[] = [];
         vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
             urls.push(new URL(new Request(input, init).url));
-            return new Response(pages.shift()!, { headers: { 'content-type': 'application/xml' } });
+            return new Response(pages.shift(), { headers: { 'content-type': 'application/xml' } });
         });
         return urls;
     }

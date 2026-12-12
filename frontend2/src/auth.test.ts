@@ -59,8 +59,8 @@ describe('AuthService', () => {
         // The Identity Pool client passes a Request, the Amplify client a URL and options
         vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
             const request = new Request(input, init);
-            const operation = request.headers.get('x-amz-target')!.split('.')[1]!;
-            requests.push({ operation, body: JSON.parse(await request.text()) });
+            const operation = request.headers.get('x-amz-target')!.split('.')[1];
+            requests.push({ operation, body: JSON.parse(await request.text()) as Record<string, unknown> });
             if (operation === 'RevokeToken' && revokeFails) throw new TypeError('Failed to fetch');
             if (operation === 'GetCredentialsForIdentity') await credentialsGate;
             const reply: Reply = operation === 'RevokeToken' ? { body: {} } : replies.shift()!;
@@ -101,7 +101,7 @@ describe('AuthService', () => {
 
         await auth.logout();
 
-        expect(requests[requests.length - 1]!).toMatchObject({ operation: 'RevokeToken', body: { Token: 'refresh' } });
+        expect(requests[requests.length - 1]).toMatchObject({ operation: 'RevokeToken', body: { Token: 'refresh' } });
         await expect(auth.restoreSession()).rejects.toThrow('Not logged in');
     });
 
@@ -113,7 +113,7 @@ describe('AuthService', () => {
 
         await auth.logout();
 
-        expect(requests[requests.length - 1]!.operation).toBe('RevokeToken');
+        expect(requests[requests.length - 1].operation).toBe('RevokeToken');
         await expect(auth.restoreSession()).rejects.toThrow('Not logged in');
         expect(localStorage).toHaveLength(0);
     });
@@ -149,7 +149,7 @@ describe('AuthService', () => {
         await expect(auth.completeNewPassword('a')).rejects.toThrow('Too short');
         await auth.completeNewPassword('Secret!1');
 
-        expect(requests[requests.length - 1]!.body.ChallengeResponses).toEqual({ NEW_PASSWORD: 'Secret!1', USERNAME: 'user' });
+        expect(requests[requests.length - 1].body.ChallengeResponses).toEqual({ NEW_PASSWORD: 'Secret!1', USERNAME: 'user' });
         await expect(auth.restoreSession()).resolves.toBeUndefined();
     });
 

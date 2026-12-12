@@ -173,7 +173,7 @@ describe('App', () => {
         volume.value = '50';
         volume.dispatchEvent(new Event('input'));
 
-        const saved = JSON.parse(localStorage.getItem(stateKey)!);
+        const saved: unknown = JSON.parse(localStorage.getItem(stateKey)!);
         expect(saved).toMatchObject({ volume: 0.5, trackKey: 'a.mp3', currentTime: 1.5 });
         release();
     });
@@ -190,7 +190,7 @@ describe('App', () => {
         const root = mountApp(auth, s3);
         await expect.poll(() => release).toBeDefined();
 
-        rowButton(root.querySelectorAll('.file-list li')[1]!).click();
+        rowButton(root.querySelectorAll('.file-list li')[1]).click();
         await expect.poll(() => lastPlayer.isPlaying).toBe(true);
         release();
         // The late restore must not replace the track, and a failing one must not show an error either
@@ -349,9 +349,9 @@ describe('App', () => {
             const rows = [...root.querySelectorAll('.file-list li')] as HTMLElement[];
             const playing = () => [...root.querySelectorAll('.file-list li.playing .name')].map((e) => e.textContent);
 
-            rowButton(rows[1]!).click();
+            rowButton(rows[1]).click();
             await expect.poll(playing).toEqual(['a.mp3']);
-            rowButton(rows[2]!).click();
+            rowButton(rows[2]).click();
             await expect.poll(playing).toEqual(['b.mp3']);
             lastPlayer.pause();
             lastPlayer.onStateChange!();
@@ -388,11 +388,11 @@ describe('App', () => {
         it('opens folders and plays tracks with the keyboard', async () => {
             const root = await mountLibrary();
 
-            rowButton(rows(root)[1]!).focus();
+            rowButton(rows(root)[1]).focus();
             await userEvent.keyboard('{Enter}');
             await expect.poll(() => lastPlayer.currentTrackKey).toBe('a.mp3');
 
-            rowButton(rows(root)[0]!).focus();
+            rowButton(rows(root)[0]).focus();
             await userEvent.keyboard('{Enter}');
             await expect.poll(() => root.querySelector('.file-list .name')?.textContent).toBe('b.mp3');
         });
@@ -400,17 +400,17 @@ describe('App', () => {
         describe('focus after opening a folder', () => {
             it('moves to the first item of the folder', async () => {
                 const root = await mountLibrary();
-                rowButton(rows(root)[0]!).focus();
+                rowButton(rows(root)[0]).focus();
 
                 await userEvent.keyboard('{Enter}');
 
                 await expect.poll(() => root.querySelector('.file-list .name')?.textContent).toBe('b.mp3');
-                expect(document.activeElement).toBe(rowButton(rows(root)[0]!));
+                expect(document.activeElement).toBe(rowButton(rows(root)[0]));
             });
 
             it('moves to the first item when going up with the breadcrumb', async () => {
                 const root = await mountLibrary();
-                rowButton(rows(root)[0]!).click();
+                rowButton(rows(root)[0]).click();
                 await expect.poll(() => root.querySelector('.file-list .name')?.textContent).toBe('b.mp3');
                 const bucketLink = root.querySelector('.breadcrumb a') as HTMLAnchorElement;
                 bucketLink.focus();
@@ -418,12 +418,12 @@ describe('App', () => {
                 await userEvent.keyboard('{Enter}');
 
                 await expect.poll(() => root.querySelectorAll('.file-list li').length).toBe(3);
-                expect(document.activeElement).toBe(rowButton(rows(root)[0]!));
+                expect(document.activeElement).toBe(rowButton(rows(root)[0]));
             });
 
             it('moves to the current folder in the breadcrumb when the folder is empty', async () => {
                 const root = await mountLibrary();
-                rowButton(rows(root)[0]!).focus();
+                rowButton(rows(root)[0]).focus();
                 library.folders.set('album/', []);
 
                 await userEvent.keyboard('{Enter}');
@@ -435,7 +435,7 @@ describe('App', () => {
             it('moves to the retry button when the folder cannot be listed', async () => {
                 const root = await mountLibrary();
                 library.listing = () => Promise.reject(new Error('Offline'));
-                rowButton(rows(root)[0]!).focus();
+                rowButton(rows(root)[0]).focus();
 
                 await userEvent.keyboard('{Enter}');
 
@@ -453,11 +453,11 @@ describe('App', () => {
 
         it('skips files that cannot be played when tabbing through the list', async () => {
             const root = await mountLibrary();
-            rowButton(rows(root)[1]!).focus();
+            rowButton(rows(root)[1]).focus();
 
             await userEvent.tab();
 
-            expect(document.activeElement).not.toBe(rowButton(rows(root)[2]!));
+            expect(document.activeElement).not.toBe(rowButton(rows(root)[2]));
             expect(rows(root).some((li) => li.contains(document.activeElement) && li.querySelector('.name')?.textContent === 'cover.jpg')).toBe(false);
         });
 
@@ -467,14 +467,14 @@ describe('App', () => {
 
             expect(controls.map((c) => c.getAttribute('aria-label'))).toEqual(['Previous track', 'Play', 'Next track', 'Seek', 'Volume']);
 
-            rowButton(rows(root)[1]!).click();
+            rowButton(rows(root)[1]).click();
             await expect.poll(() => lastPlayer.currentTrackKey).toBe('a.mp3');
             vi.spyOn(HTMLMediaElement.prototype, 'paused', 'get').mockReturnValue(false);
             lastPlayer.onStateChange!();
 
             expect(root.querySelector('.play-pause')?.getAttribute('aria-label')).toBe('Pause');
-            expect(rows(root)[1]!.getAttribute('aria-current')).toBe('true');
-            expect(rows(root)[0]!.hasAttribute('aria-current')).toBe(false);
+            expect(rows(root)[1].getAttribute('aria-current')).toBe('true');
+            expect(rows(root)[0].hasAttribute('aria-current')).toBe(false);
         });
     });
 

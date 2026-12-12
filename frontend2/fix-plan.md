@@ -35,8 +35,8 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 | C1 | Split `app.ts` | Style | M | B5, B8 | Optional | | Done |
 | C2 | File list rebuilt on play/pause | Style | S | | Fix | | Done |
 | C3 | Not usable by keyboard | Medium | S | | Fix | | Done |
-| C4 | Leftover code | Style | S | | Optional | | Open |
-| C5 | Stricter linting | Style | S | | Optional | | Open |
+| C4 | Leftover code | Style | S | | Optional | | Done |
+| C5 | Stricter linting | Style | S | | Optional | | Done |
 | C6 | README corrections | Docs | S | | Fix | | Open |
 | T2 | Broader test coverage | Quality | M | T1 | Optional | | Open |
 | T3 | Infrastructure test checks nothing | Quality | S | | Fix if doing S4 or S5 | | Done |
@@ -101,7 +101,9 @@ Last checked: 2026-12-10 against branch `fix-frontend2`. Status values: Open, In
 - **M10 Done.** The username input has `autocapitalize="none"`, `autocorrect="off"` and `spellcheck="false"`. Test in `app.test.ts` checks the attributes, and fails on the old code. Not checked: a real phone keyboard, because the attributes are only a request to the browser, and some keyboards ignore them.
 - **M11 Done.** After a navigation by the user (folder row, breadcrumb, Retry), `App` moves the focus to the first playable or openable row of the new folder, else to the Retry button, else to the current folder in the breadcrumb. Showing the folder after signing in or restoring does not move the focus. Four tests in `app.test.ts` with real keyboard input fail on the old code, one guards against taking the focus on sign-in. Not checked: with a screen reader, which may need an announcement of the new folder (for example an `aria-live` region or a focused heading).
 - **S8 Done.** `AuthService` counts sign-outs. `getCredentials()` throws `SessionExpiredError` if the user signed out while it waited for the ID token or for the Identity Pool, so nobody gets the credentials of a signed-out user and nothing is cached for one. Calls that overlap share one running fetch, so the Identity Pool is asked once. A failed fetch is not remembered. Tests in `auth.test.ts` (overlapping calls, sign-out before and during the fetch) fail on the old code. Callers already ignore results of stale navigations and loads, so the error from a sign-out in between does not reach the user.
-- **Next:** cleanup C4-C9, S9 and T2.
+- **C4 Done, by decision without merging the config files.** Removed the unused `seekTo()`. `clampVolume` is no longer exported, and its tests now go through `AudioPlayer.setVolume()`. `AudioPlayer.duration` returns 0 until the audio element knows the duration, instead of `NaN` (`?? 0` did nothing, because `NaN` is not nullish). Test in `player.test.ts` for the duration. `config.ts` and `environment.ts` are unchanged.
+- **C5 Done.** `eslint.config.mjs` enables the rule set `recommended-type-checked-only` of `typescript-eslint` for all `.ts` files, which includes `no-floating-promises` and `no-misused-promises`. The lint script is `eslint .` without `--ext .ts`. The app code had no findings, so none of the `void` promises are hidden failures. All 47 findings were in tests and fakes: 22 unnecessary `!` and `as` (fixed automatically, the typecheck is unchanged), two unsafe `any` values from `JSON.parse` (typed), and `require-await` and `unbound-method`, which are switched off for `*.test.ts` and `src/test/` only, because the fakes implement async interfaces without awaiting and tests patch prototypes with `vi.spyOn`. A throwaway file with a floating promise and an async event handler fails the lint with both rules.
+- **Next:** cleanup C6-C9, S9 and T2.
 
 ## Order of work
 
@@ -286,7 +288,7 @@ Last checked: 2026-12-10 against branch `fix-frontend2`. Status values: Open, In
 | C1 | Split `app.ts` into login view, browser view, player bar, state storage and DOM helpers. Do this after the behavior fixes. |
 | C2 | Toggle the `playing` class on existing rows instead of rebuilding the list. |
 | C3 | Put a `<button>` inside each list row, add `aria-label`s to the controls and seek bar, and keep a visible focus style. |
-| C4 | Remove `seekTo()`, the unused export of `clampVolume`, and fix `duration ?? 0` (`NaN` is not nullish, use `Number.isFinite`). Merge `config.ts` and `environment.ts`, which also changes the config file format used in CI and your private branch. |
+| C4 | Remove `seekTo()`, the unused export of `clampVolume`, and fix `duration ?? 0` (`NaN` is not nullish, use `Number.isFinite`). `config.ts` and `environment.ts` stay as they are (decision), because merging them would change the config file format used in CI and your private branch. |
 | C5 | Enable type-aware `typescript-eslint` rules, including `no-floating-promises`. Drop `--ext .ts`. These rules would also catch the unhandled promises in B9 and B11. |
 | C7 | `isAudioFile()`: replace the `includes('.')` guard with one regex, which also stops `.mp3` hidden files from counting. Use `errorMessage()` instead of `(err as Error).message` in `login-view.ts`. Do not set empty attributes such as `class=""` in `el()`. Check the element in `main.ts` instead of `getElementById('app')!`. Extract the repeated UI calls in `restorePlayerState()` into a helper. |
 | C8 | `package.json`: let `build` or `deploy` run the tests, so a deploy cannot ship with failing tests. |

@@ -1,22 +1,28 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SessionExpiredError } from './auth';
-import { AudioPlayer, clampVolume } from './player';
+import { AudioPlayer } from './player';
 import { AUDIO_URL, FakeS3Browser } from './test/fakes';
 import { loggedLines } from './test/logs';
 
-describe('clampVolume', () => {
+describe('AudioPlayer volume', () => {
+    const volumeAfterSetting = (level: number) => {
+        const player = new AudioPlayer(new FakeS3Browser().asS3Browser());
+        player.setVolume(level);
+        return player.volume;
+    };
+
     it('clamps values below range to 0', () => {
-        expect(clampVolume(-0.5)).toBe(0);
+        expect(volumeAfterSetting(-0.5)).toBe(0);
     });
 
     it('returns values within range unchanged', () => {
-        expect(clampVolume(0)).toBe(0);
-        expect(clampVolume(0.25)).toBe(0.25);
-        expect(clampVolume(1)).toBe(1);
+        expect(volumeAfterSetting(0)).toBe(0);
+        expect(volumeAfterSetting(0.25)).toBe(0.25);
+        expect(volumeAfterSetting(1)).toBe(1);
     });
 
     it('clamps values above range to 1', () => {
-        expect(clampVolume(1.5)).toBe(1);
+        expect(volumeAfterSetting(1.5)).toBe(1);
     });
 });
 
@@ -42,6 +48,14 @@ describe('AudioPlayer', () => {
         expect(player.isPlaying).toBe(true);
         expect(player.duration).toBeCloseTo(2, 0);
         await expect.poll(() => player.currentTime).toBeGreaterThan(0);
+    });
+
+    it('reports a duration of 0 until a track is loaded', async () => {
+        expect(player.duration).toBe(0);
+
+        await player.restore(KEY, 0, false);
+
+        expect(player.duration).toBeCloseTo(2, 0);
     });
 
     it('restores a position without starting playback', async () => {
@@ -389,7 +403,7 @@ describe('AudioPlayer', () => {
 
     describe('playback errors', () => {
         const elements = new Set<HTMLMediaElement>();
-        const audio = () => [...elements][0]!;
+        const audio = () => [...elements][0];
         let presigns: number;
         let player: AudioPlayer;
 

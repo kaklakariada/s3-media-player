@@ -52,5 +52,25 @@ export default [
         rules: {
             "@typescript-eslint/no-deprecated": "error"
         }
+    },
+    {
+        // Rules that need type information, e.g. no-floating-promises: a promise that is
+        // neither awaited nor handled hides its failure
+        files: ["**/*.ts"],
+        plugins: {
+            "@typescript-eslint": tsPlugin
+        },
+        rules: {
+            ...tsPlugin.configs["recommended-type-checked-only"].rules
+        }
+    },
+    {
+        // The fakes implement async interfaces without awaiting, and tests patch methods of
+        // prototypes with vi.spyOn
+        files: ["**/*.test.ts", "src/test/**/*.ts"],
+        rules: {
+            "@typescript-eslint/require-await": "off",
+            "@typescript-eslint/unbound-method": "off"
+        }
     }
 ];

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "lint": "eslint . --ext .ts",
+    "lint": "eslint .",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage --project=chromium",
     "test:firefox": "vitest run --project=firefox",
