@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SessionExpiredError } from './auth';
 import { AudioPlayer, clampVolume } from './player';
 import { AUDIO_URL, FakeS3Browser } from './test/fakes';
 
@@ -210,6 +211,60 @@ describe('AudioPlayer', () => {
             } finally {
                 vi.useRealTimers();
             }
+        });
+
+        describe('failed refresh', () => {
+            const FIRST_REFRESH_MS = 15 * 60_000 + 1000;
+
+            /** Presigning works for the first URL only, then fails with `error`. */
+            function failAfterFirstPresign(error: Error): { count: () => number } {
+                let calls = 0;
+                const presign = s3.presign;
+                s3.presign = (key) => (++calls > 1 ? Promise.reject(error) : presign(key));
+                return { count: () => calls };
+            }
+
+            it('retries a few times, then reports the error', async () => {
+                s3.lifetimeMs = 20 * 60_000;
+                const presigns = failAfterFirstPresign(new Error('Network down'));
+                const onError = vi.fn();
+                player.onError = onError;
+                vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+                try {
+                    await player.play(KEY);
+
+                    await vi.advanceTimersByTimeAsync(FIRST_REFRESH_MS);
+                    await vi.advanceTimersByTimeAsync(10 * 30_000);
+
+                    expect(presigns.count()).toBe(4);
+                    expect(onError).toHaveBeenCalledTimes(1);
+                    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'Network down' }));
+                } finally {
+                    vi.useRealTimers();
+                }
+            });
+
+            it('reports an expired session at once, without retrying', async () => {
+                s3.lifetimeMs = 20 * 60_000;
+                const presigns = failAfterFirstPresign(new SessionExpiredError());
+                const onSessionExpired = vi.fn();
+                const onError = vi.fn();
+                player.onSessionExpired = onSessionExpired;
+                player.onError = onError;
+                vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+                try {
+                    await player.play(KEY);
+
+                    await vi.advanceTimersByTimeAsync(FIRST_REFRESH_MS);
+                    await vi.advanceTimersByTimeAsync(10 * 30_000);
+
+                    expect(presigns.count()).toBe(2);
+                    expect(onSessionExpired).toHaveBeenCalledTimes(1);
+                    expect(onError).not.toHaveBeenCalled();
+                } finally {
+                    vi.useRealTimers();
+                }
+            });
         });
 
         it('does not refresh in a loop when the URL is about to expire', async () => {

@@ -1,3 +1,4 @@
+import { SessionExpiredError } from './auth';
 import { S3Browser } from './s3';
 
 /** How long to wait for the audio element to load a track. */
@@ -11,6 +12,12 @@ const REFRESH_BEFORE_EXPIRY_MS = 5 * 60 * 1000;
 
 /** Shortest wait before a refresh, so that short-lived URLs cannot cause a refresh loop. */
 const MIN_REFRESH_DELAY_MS = 5000;
+
+/** Wait before a failed URL refresh is tried again. */
+const REFRESH_RETRY_DELAY_MS = 30_000;
+
+/** How many URL refreshes in a row may fail before the player gives up. */
+const MAX_REFRESH_FAILURES = 3;
 
 /** How often in a row playback errors are answered with a new URL. */
 const MAX_ERROR_RECOVERIES = 2;
@@ -31,7 +38,10 @@ const RECOVERY_PROOF_SECONDS = 5;
  *   3. On the timer: presign a new URL, save playback position, swap src,
  *      restore position, resume if was playing.
  *   4. The timer re-arms itself after each refresh so sessions of any
- *      length are supported.
+ *      length are supported. A failed refresh is retried after
+ *      REFRESH_RETRY_DELAY_MS, up to MAX_REFRESH_FAILURES in a row. Then
+ *      onError is called. If the session has expired, onSessionExpired is
+ *      called at once.
  *   5. If playback fails anyway, e.g. because the URL expired early, the
  *      URL is replaced and playback continues at the same position, up to
  *      MAX_ERROR_RECOVERIES times in a row. Then onError is called. Errors
@@ -47,6 +57,7 @@ export class AudioPlayer {
     private abortWait: (() => void) | null = null;
     private loading = false;
     private errorRecoveries = 0;
+    private refreshFailures = 0;
     private recoveryPosition = 0;
 
     // Callbacks wired by the UI layer
@@ -55,6 +66,8 @@ export class AudioPlayer {
     onEnded: (() => void) | null = null;
     /** Playback failed and could not be recovered. */
     onError: ((error: Error) => void) | null = null;
+    /** The session has expired, so no new URL can be signed. The user has to sign in again. */
+    onSessionExpired: (() => void) | null = null;
 
     constructor(private readonly s3: S3Browser) {
         this.audio.preload = 'metadata';
@@ -168,6 +181,7 @@ export class AudioPlayer {
         this.loading = true;
         this.currentKey = key;
         this.errorRecoveries = 0;
+        this.refreshFailures = 0;
 
         try {
             const { url, expiresAt } = await this.s3.presignUrl(key);
@@ -202,6 +216,7 @@ export class AudioPlayer {
         }
 
         this.loading = false;
+        this.refreshFailures = 0;
         this.scheduleRefresh();
         this.onStateChange?.();
     }
@@ -262,8 +277,14 @@ export class AudioPlayer {
             if (generation !== this.generation) return;
             this.loading = false;
             console.error('[AudioPlayer] URL refresh failed', err);
-            // Retry in 30 s rather than leaving the player stalled
-            this.refreshTimer = setTimeout(() => void this.refreshUrl(), 30_000);
+            this.refreshFailures++;
+            if (err instanceof SessionExpiredError) {
+                this.onSessionExpired?.();
+            } else if (this.refreshFailures >= MAX_REFRESH_FAILURES) {
+                this.onError?.(err instanceof Error ? err : new Error(String(err)));
+            } else {
+                this.refreshTimer = setTimeout(() => void this.refreshUrl(), REFRESH_RETRY_DELAY_MS);
+            }
         }
     }
 

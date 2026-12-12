@@ -177,6 +177,29 @@ describe('App', () => {
             expect(JSON.parse(localStorage.getItem('s3-media-player:state')!)).toMatchObject({ trackKey: 'a.mp3', currentTime: 3 });
         });
 
+        it('shows the login form when the session expires during playback', async () => {
+            const auth = new FakeAuthService();
+            auth.loggedIn = true;
+            const s3 = new FakeS3Browser();
+            s3.lifetimeMs = 20 * 60_000;
+            s3.folders.set('', [fileItem('a.mp3')]);
+            const root = mountApp(auth, s3);
+            await expect.poll(() => root.querySelectorAll('.file-list button').length).toBe(1);
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+            try {
+                rowButton(root.querySelector('.file-list li')!).click();
+                await vi.waitFor(() => expect(lastPlayer.isPlaying).toBe(true));
+                s3.presign = () => Promise.reject(new SessionExpiredError());
+
+                await vi.advanceTimersByTimeAsync(16 * 60_000);
+
+                await vi.waitFor(() => expect(root.querySelector('#login-form .error')?.textContent).toBe('Your session has expired. Please sign in again.'));
+                expect(lastPlayer.currentTrackKey).toBeNull();
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
         it('shows the login form when the session expires while browsing', async () => {
             const auth = new FakeAuthService();
             auth.loggedIn = true;

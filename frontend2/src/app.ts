@@ -69,6 +69,7 @@ export class App {
             this.savePlayerStateThrottled();
         };
         this.player.onEnded = () => this.playNext();
+        this.player.onSessionExpired = () => this.expireSession();
         this.player.onError = (err) => {
             console.error('[App] Playback failed', err);
             this.playerBar.showNotice(`Playback failed: ${errorMessage(err)}`);

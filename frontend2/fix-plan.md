@@ -41,7 +41,7 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 | T2 | Broader test coverage | Quality | M | T1 | Optional | | Open |
 | T3 | Infrastructure test checks nothing | Quality | S | | Fix if doing S4 or S5 | | Done |
 | B9 | A failed sign-out breaks all later sign-ins | High | S | | Fix | | Done |
-| B10 | Failed URL refresh retries forever, session expiry not noticed | Medium | S | B2 | Fix | | Open |
+| B10 | Failed URL refresh retries forever, session expiry not noticed | Medium | S | B2 | Fix | | Done |
 | B11 | Restore overwrites or misreports a track the user just started | Medium | S | B3 | Fix | | Open |
 | B12 | Reload while offline looks like a logout | Medium | S | | Fix | | Open |
 | M9 | Seek bar keeps the old position on track change | Low | S | | Fix | | Open |
@@ -52,6 +52,7 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 | C7 | Small cleanups from the second review | Style | S | | Optional | | Open |
 | C8 | `build` and `deploy` do not run the tests | Style | S | | Optional | | Open |
 | C9 | File list is not sorted naturally | Style | S | | Optional | | Open |
+| L1 | Log messages when tokens, credentials and signed URLs are refreshed | Quality | S | B10 | Fix (requested) | | Open |
 
 ## Progress
 
@@ -87,7 +88,9 @@ Last checked: 2026-12-10 against branch `fix-frontend2`. Status values: Open, In
 - **C1 Done.** `app.ts` keeps the view switching, navigation, queue and state restore. The rest moved to `login-view.ts`, `browser-view.ts`, `player-bar.ts` (`PlayerBar`, including seeking and notices), `player-state.ts` (storage) and `dom.ts`. No behavior change intended. The tests only changed the import of `fmtTime`. `frontend2/README.md` lists the new files.
 - **Second review (2026-12-12), all Open.** B9-B12, M9-M11, S8, S9, C7-C9 come from a code review of `frontend2/src`, `deploy/` and the config files. Lint and typecheck passed at that point. Tests were not run. C4 and C5 were extended, see the table.
 - **B9 Done.** `AuthService.logout()` still rejects for its caller when `signOut()` fails, but the internal chain recovers, so the next `logout()` and `login()` run. `App` signs out through a helper that logs a failure instead of leaving an unhandled rejection. The new test in `auth.test.ts` makes the token removal throw once, and fails on the old code in both browsers. The app-level part has no test of its own.
-- **Next:** B10-B12 first, then M9-M11 and S8, then cleanup C4-C9, T2.
+- **B10 Done.** A failed URL refresh is retried after 30 s, at most three times in a row. Then `AudioPlayer.onError` is called and `App` shows "Playback failed: …". A `SessionExpiredError` calls the new `onSessionExpired` at once without retrying, and `App` runs `expireSession()` (login form, saved track kept). The failure counter is reset by a new track and by a successful load. Tests in `player.test.ts` (retries, expired session) and `app.test.ts` (login form during playback) fail on the old code in both browsers.
+- **L1 Open (requested 2026-12-12).** See the section below.
+- **Next:** B11, B12 first, then M9-M11 and S8, then cleanup C4-C9, T2.
 
 ## Order of work
 
@@ -98,7 +101,8 @@ Last checked: 2026-12-10 against branch `fix-frontend2`. Status values: Open, In
 5. **Sign-out:** S1, S2, S3
 6. **Deployment and infrastructure:** T3, M8, S4, S5, S7, S6
 7. **Second review fixes:** B9, B10, B11, B12, then M9, M10, M11, S8
-8. **Cleanup:** C1, C4, C5, C6, C7, C8, C9, S9, T2
+8. **Logging:** L1
+9. **Cleanup:** C1, C4, C5, C6, C7, C8, C9, S9, T2
 
 ---
 
@@ -236,6 +240,17 @@ Last checked: 2026-12-10 against branch `fix-frontend2`. Status values: Open, In
 ### S9: Saved track stays in `localStorage` after session expiry
 - This is on purpose (S3), so that the next sign-in resumes. Another user of the same browser can see the track key, though.
 - Document it in `frontend2/README.md`. No code change planned.
+
+### L1: Log messages when tokens, credentials and signed URLs are refreshed
+- Today only `AudioPlayer.refreshUrl()` logs ("Refreshing presigned URL for …"). Failures are logged by the player and the app, but successes and the other refreshes are not.
+- Log with one prefix per class, like the existing `[AudioPlayer]` and `[App]`, so the browser console can be filtered. Use `console.log` for normal refreshes, and `console.warn` or `console.error` for failures and retries.
+- **Cognito tokens (`auth.ts`):** listen to the Amplify `Hub` channel `auth` for `tokenRefresh` and `tokenRefresh_failure`, and log both. Log when a session is restored or ends (sign-in, sign-out, session expired).
+- **AWS credentials (`auth.ts`, `getCredentials()`):** log when new credentials are fetched from the Identity Pool, with the reason (none cached, ID token changed, cached ones too short-lived) and the expiry time. Do not log when the cache is used.
+- **Presigned URLs (`s3.ts`, `player.ts`):** log each new URL with the key, its expiry time and the reason (first load, scheduled refresh, recovery after a playback error, retry after a failed refresh). Also log the scheduled refresh time and each retry with its number, e.g. "retry 2 of 3". Replace the current plain message.
+- **Never log secrets:** no tokens, no credentials (access key, secret key, session token) and no presigned URLs, because the URL contains the signature. Log the S3 key, expiry times and counts only.
+- Put the format into one small helper, so that all messages look alike, e.g. a timestamp-free line such as `[Auth] Fetched new AWS credentials (expire at 14:32:10, reason: token changed)`. The browser adds the time itself.
+- Check that the tests stay quiet: spy on `console` in the tests that expect a message, and keep it silent in the others.
+- **Done when:** a long playback session shows a log line for each token, credential and URL refresh, including failures and retries, and a test checks that no secret or URL appears in any message.
 
 ## Smaller bugs
 
