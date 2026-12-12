@@ -38,7 +38,7 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 | C4 | Leftover code | Style | S | | Optional | | Done |
 | C5 | Stricter linting | Style | S | | Optional | | Done |
 | C6 | README corrections | Docs | S | | Fix | | Done |
-| T2 | Broader test coverage | Quality | M | T1 | Optional | | Open |
+| T2 | Broader test coverage | Quality | M | T1 | Optional | | Done |
 | T3 | Infrastructure test checks nothing | Quality | S | | Fix if doing S4 or S5 | | Done |
 | B9 | A failed sign-out breaks all later sign-ins | High | S | | Fix | | Done |
 | B10 | Failed URL refresh retries forever, session expiry not noticed | Medium | S | B2 | Fix | | Done |
@@ -51,7 +51,7 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 | S9 | Saved track stays in `localStorage` after session expiry | Low | S | S3 | Document only | | Done |
 | C7 | Small cleanups from the second review | Style | S | | Optional | | Done |
 | C8 | `build` and `deploy` do not run the tests | Style | S | | Optional | | Skipped |
-| C9 | File list is not sorted naturally | Style | S | | Optional | | Open |
+| C9 | File list is not sorted naturally | Style | S | | Optional | | Skipped |
 | L1 | Log messages when tokens, credentials and signed URLs are refreshed | Quality | S | B10 | Fix (requested) | | Done |
 
 ## Progress
@@ -106,7 +106,9 @@ Last checked: 2026-12-10 against branch `fix-frontend2`. Status values: Open, In
 - **C6 Done, with S9.** `frontend2/README.md`: the sections on presigned URLs and credentials are rewritten for the current code (the old text named `URL_EXPIRES_SECONDS` in `player.ts` and an `S3Client` that calls `getCredentials()` as a provider, neither exists any more). New sections on the saved player state (S9: sign-out clears the track, an expired session keeps it on purpose) and the log messages. The dependency list, the file list and the sentence about `it.fails` tests (there are none) are corrected. The root `README.md` has the steps to configure and deploy `frontend2`, and the test browsers in its development section. Not checked: the README steps on a clean machine.
 - **C7 Done.** `isAudioFile()` uses one regex, and `.mp3` or `music/.mp3` (hidden files) are not audio. The login forms use `errorMessage()`. The breadcrumb no longer sets `class=""` on the links; `el()` itself is unchanged, because empty attributes like `required=""` are correct. `main.ts` throws a clear error if `#app` is missing. The two UI calls and the notice of `restorePlayerState()` moved to `showRestored()`. Tests in `s3.test.ts` and `app.test.ts`.
 - **C8 Skipped** (decision). `build` and `deploy` do not run the tests.
-- **Next:** C9 and T2.
+- **C9 Skipped** (decision).
+- **T2 Done.** Most of the planned tests came with the bug fixes, so T2 started from the coverage report (Chromium: 97.4 % of lines before, 99.5 % after, 91 % of branches). New: `player-state.test.ts` (damaged or wrongly typed saved data, clamping, unreadable and full storage, saving while loading), `dom.test.ts` (`el()` escapes text, `errorMessage()`), `player-bar.test.ts` (notice timer, a newer notice is not hidden by the older timer), and tests in `app.test.ts` (restore with blocked autoplay, restore of a missing file with and without autoplay, "Playback failed" notice, play/pause button), `player.test.ts` (recoveries are allowed again after progress) and `s3.test.ts` (credentials without expiry). A leak in `app.test.ts` is fixed: the events that `stop()` causes arrive after `localStorage.clear()`, and the app saved its state again into the next test or file. Found when the new `player-state.test.ts` failed in Firefox. Not covered on purpose: `environment.ts` (types only), and `AudioPlayer.resume()` re-arming the refresh timer after a refresh gave up, which needs a long fake-timer scenario. The remaining branch gaps are mostly the log text variants.
+- **Next:** nothing is planned. Open: S4 (postponed), S7 (in progress), and the manual checks listed with B2, B4, S1, S5 and M8.
 
 ## Order of work
 

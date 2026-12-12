@@ -117,6 +117,15 @@ describe('S3Browser.presignUrl', () => {
         expect(expiresAt - Date.now()).toBeCloseTo(3600_000, -3);
     });
 
+    it('is valid for one hour with credentials that do not expire', async () => {
+        const auth = { getCredentials: async () => ({ accessKeyId: 'key', secretAccessKey: 'secret' }) } as unknown as AuthService;
+
+        const { url, expiresAt } = await new S3Browser(auth).presignUrl('music/a.mp3');
+
+        expect(expiresParam(url)).toBe(3600);
+        expect(expiresAt - Date.now()).toBeCloseTo(3600_000, -3);
+    });
+
     it('does not outlive the credentials', async () => {
         const { s3 } = browserWith(20 * 60_000);
 

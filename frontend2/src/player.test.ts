@@ -474,6 +474,23 @@ describe('AudioPlayer', () => {
             expect(presigns).toBe(3);
         });
 
+        it('allows new recoveries after playback made progress', async () => {
+            const onError = vi.fn();
+            player.onError = onError;
+            await player.restore(KEY, 1, false);
+            await failAndWaitForRecovery(2);
+            await failAndWaitForRecovery(3);
+
+            // Playback ran for a while, which the audio element reports with timeupdate events
+            Object.defineProperty(audio(), 'currentTime', { value: 30, configurable: true });
+            audio().dispatchEvent(new Event('timeupdate'));
+            Reflect.deleteProperty(audio(), 'currentTime');
+            await failAndWaitForRecovery(4);
+            await failAndWaitForRecovery(5);
+
+            expect(onError).not.toHaveBeenCalled();
+        });
+
         function failWith(code: number, message: string): void {
             Object.defineProperty(audio(), 'error', { value: { code, message }, configurable: true });
             audio().dispatchEvent(new Event('error'));

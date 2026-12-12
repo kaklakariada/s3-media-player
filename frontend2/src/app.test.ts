@@ -30,8 +30,13 @@ describe('App', () => {
     const players: AudioPlayer[] = [];
 
     afterEach(() => {
-        // A player that keeps running would save its state into the next test
-        players.splice(0).forEach((player) => player.stop());
+        // A player that keeps running would save its state into the next test. The events that
+        // stop() causes arrive later, so the app must not hear them either.
+        players.splice(0).forEach((player) => {
+            player.onStateChange = null;
+            player.onTimeUpdate = null;
+            player.stop();
+        });
         document.body.replaceChildren();
         localStorage.clear();
         vi.restoreAllMocks();
@@ -215,6 +220,64 @@ describe('App', () => {
         expect(lastPlayer.currentTrackKey).toBe('b.mp3');
         expect(lastPlayer.isPlaying).toBe(true);
         expect(root.querySelector('.restore-notice')?.textContent).toBe('');
+    });
+
+    it('shows a message when playback fails and could not be recovered', async () => {
+        const auth = new FakeAuthService();
+        auth.loggedIn = true;
+        const root = mountApp(auth, new FakeS3Browser());
+        await expect.poll(() => root.querySelector('.file-list')).not.toBeNull();
+
+        lastPlayer.onError!(new Error('The server said no'));
+
+        expect(root.querySelector('.restore-notice')?.textContent).toBe('Playback failed: The server said no');
+    });
+
+    describe('restoring the saved track', () => {
+        const save = (wasPlaying: boolean) => localStorage.setItem('s3-media-player:state', JSON.stringify({ volume: 1, trackKey: 'a.mp3', currentTime: 1, wasPlaying }));
+        const loggedIn = () => {
+            const auth = new FakeAuthService();
+            auth.loggedIn = true;
+            return auth;
+        };
+
+        it('continues paused when the browser blocks the autoplay', async () => {
+            save(true);
+            vi.spyOn(HTMLMediaElement.prototype, 'play').mockRejectedValueOnce(new DOMException('Blocked', 'NotAllowedError'));
+
+            const root = mountApp(loggedIn(), new FakeS3Browser());
+
+            await expect.poll(() => root.querySelector('.restore-notice')?.textContent).toMatch(/^Restored at 0:0\d \(tap play to continue\)$/);
+            expect(lastPlayer.currentTrackKey).toBe('a.mp3');
+            expect(lastPlayer.isPlaying).toBe(false);
+        });
+
+        it.each([false, true])('shows a message when the track cannot be loaded (was playing: %s)', async (wasPlaying) => {
+            save(wasPlaying);
+            const s3 = new FakeS3Browser();
+            s3.presign = async () => `${AUDIO_URL}-missing.mp3`;
+
+            const root = mountApp(loggedIn(), s3);
+
+            await expect.poll(() => root.querySelector('.restore-notice')?.textContent).toMatch(/^Cannot restore a\.mp3: .+/);
+        });
+    });
+
+    it('pauses and resumes with the play button', async () => {
+        localStorage.setItem('s3-media-player:state', JSON.stringify({ volume: 1, trackKey: 'a.mp3', currentTime: 0.5, wasPlaying: false }));
+        const auth = new FakeAuthService();
+        auth.loggedIn = true;
+        const root = mountApp(auth, new FakeS3Browser());
+        await expect.poll(() => root.querySelector('.restore-notice')?.textContent).toMatch(/^Restored/);
+        const button = root.querySelector('.play-pause') as HTMLButtonElement;
+
+        button.click();
+        await expect.poll(() => button.getAttribute('aria-label')).toBe('Pause');
+        expect(lastPlayer.isPlaying).toBe(true);
+
+        button.click();
+        await expect.poll(() => button.getAttribute('aria-label')).toBe('Play');
+        expect(lastPlayer.isPlaying).toBe(false);
     });
 
     it('shows a message when resuming playback is blocked', async () => {
