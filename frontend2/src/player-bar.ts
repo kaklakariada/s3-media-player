@@ -81,9 +81,8 @@ export class PlayerBar {
         const duration = this.player.duration;
         const current = this.player.currentTime;
 
-        if (Number.isFinite(duration) && duration > 0) {
-            this.seekBar.value = String((current / duration) * 100);
-        }
+        // Without a valid duration, e.g. while a new track loads, the old position would stay
+        this.seekBar.value = Number.isFinite(duration) && duration > 0 ? String((current / duration) * 100) : '0';
         this.timeEl.textContent = `${fmtTime(current)} / ${fmtTime(duration)}`;
     }
 

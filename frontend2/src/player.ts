@@ -78,6 +78,9 @@ export class AudioPlayer {
             }
             this.onTimeUpdate?.();
         });
+        // Loading another source resets the position and the duration, which is not always
+        // reported by a timeupdate event
+        this.audio.addEventListener('emptied', () => this.onTimeUpdate?.());
         this.audio.addEventListener('error', () => this.recoverFromError());
         this.audio.addEventListener('play', () => this.onStateChange?.());
         this.audio.addEventListener('pause', () => this.onStateChange?.());

@@ -454,13 +454,14 @@ describe('App', () => {
     });
 
     describe('seek bar', () => {
-        async function mountPaused(): Promise<{ root: HTMLElement; bar: HTMLInputElement }> {
+        async function mountPaused(configure: (s3: FakeS3Browser) => void = () => {}): Promise<{ root: HTMLElement; bar: HTMLInputElement }> {
             // The test track is two seconds long, so 0.5 s is 25 %
             localStorage.setItem('s3-media-player:state', JSON.stringify({ volume: 1, trackKey: 'a.mp3', currentTime: 0.5, wasPlaying: false }));
             const auth = new FakeAuthService();
             auth.loggedIn = true;
             const s3 = new FakeS3Browser();
             s3.folders.set('', [fileItem('a.mp3')]);
+            configure(s3);
             const root = mountApp(auth, s3);
             await expect.poll(() => root.querySelector('.restore-notice')?.textContent).toMatch(/^Restored/);
             const bar = root.querySelector('.seek-bar') as HTMLInputElement;
@@ -475,6 +476,18 @@ describe('App', () => {
             lastPlayer.seekToPct(0.75);
             lastPlayer.onTimeUpdate!();
         };
+
+        it('moves the thumb back to the start when the next track is loading', async () => {
+            const { root, bar } = await mountPaused((s3) => {
+                s3.folders.set('', [fileItem('a.mp3'), fileItem('b.mp3')]);
+                // The next track never gets a duration
+                s3.presign = async (key) => key === 'b.mp3' ? `${AUDIO_URL}-missing.mp3` : AUDIO_URL;
+            });
+
+            (root.querySelectorAll('.file-list .row-btn')[1] as HTMLButtonElement).click();
+
+            await expect.poll(() => Number(bar.value)).toBe(0);
+        });
 
         it('follows the playback again after the thumb was clicked without moving it', async () => {
             const { bar } = await mountPaused();
