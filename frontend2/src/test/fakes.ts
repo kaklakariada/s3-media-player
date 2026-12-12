@@ -1,10 +1,16 @@
 /** Fakes for the AWS facing services, so that tests need no AWS account. */
-import type { AuthService } from '../auth';
-import type { S3Browser, S3Item } from '../s3';
+import { SessionExpiredError, type AuthService, type LoginResult } from '../auth';
+import { basename, isAudioFile, type PresignedUrl, type S3Browser, type S3Item } from '../s3';
 import silenceUrl from './silence.mp3?url';
 
 /** Two seconds of silence, playable by a real audio element. */
 export const AUDIO_URL: string = silenceUrl;
+
+/** A folder entry of a listing, `key` ends with a slash. */
+export const folderItem = (key: string): S3Item => ({ key, name: basename(key), isFolder: true, isAudio: false });
+
+/** A file entry of a listing. */
+export const fileItem = (key: string): S3Item => ({ key, name: basename(key), isFolder: false, isAudio: isAudioFile(key) });
 
 type PublicMembers<T> = Pick<T, keyof T>;
 
@@ -15,12 +21,19 @@ export class FakeS3Browser implements PublicMembers<S3Browser> {
     /** Replace to delay or fail presigning, or to return a different URL. */
     presign: (key: string) => Promise<string> = async () => AUDIO_URL;
 
-    async list(prefix: string): Promise<S3Item[]> {
-        return this.folders.get(prefix) ?? [];
+    /** Replace to delay or fail listings. By default it returns `folders`. */
+    listing: (prefix: string) => Promise<S3Item[]> = async (prefix) => this.folders.get(prefix) ?? [];
+
+    list(prefix: string): Promise<S3Item[]> {
+        return this.listing(prefix);
     }
 
-    presignUrl(key: string): Promise<string> {
-        return this.presign(key);
+    /** Validity of the presigned URLs. */
+    lifetimeMs = 3600_000;
+
+    async presignUrl(key: string): Promise<PresignedUrl> {
+        const url = await this.presign(key);
+        return { url, expiresAt: Date.now() + this.lifetimeMs };
     }
 
     asS3Browser(): S3Browser {
@@ -31,20 +44,30 @@ export class FakeS3Browser implements PublicMembers<S3Browser> {
 export class FakeAuthService implements PublicMembers<AuthService> {
     loggedIn = false;
 
-    async login(): Promise<void> {
+    /** Set to simulate a user with a temporary password. */
+    needsNewPassword = false;
+
+    /** Replace to reject the new password. */
+    checkPassword: (password: string) => Promise<void> = async () => {};
+
+    async login(): Promise<LoginResult> {
+        if (this.needsNewPassword) return { status: 'newPasswordRequired' };
+        this.loggedIn = true;
+        return { status: 'success' };
+    }
+
+    async completeNewPassword(password: string): Promise<void> {
+        await this.checkPassword(password);
+        this.needsNewPassword = false;
         this.loggedIn = true;
     }
 
-    logout(): void {
+    async logout(): Promise<void> {
         this.loggedIn = false;
     }
 
-    isLoggedIn(): boolean {
-        return this.loggedIn;
-    }
-
     async restoreSession(): Promise<void> {
-        if (!this.loggedIn) throw new Error('No stored user');
+        if (!this.loggedIn) throw new SessionExpiredError();
     }
 
     async getCredentials(): ReturnType<AuthService['getCredentials']> {

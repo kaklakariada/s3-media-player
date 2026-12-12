@@ -6,12 +6,12 @@ Vanilla TypeScript SPA built with [Vite](https://vitejs.dev/). No UI framework. 
 
 | Package | Purpose |
 |---------|---------|
-| `amazon-cognito-identity-js` | Cognito User Pool authentication (login, session refresh) |
+| `aws-amplify` | Cognito User Pool authentication (login, session refresh) |
 | `@aws-sdk/credential-provider-cognito-identity` | Exchanges Cognito ID tokens for temporary AWS credentials via the Identity Pool |
 | `@aws-sdk/client-s3` | Lists objects in the S3 bucket |
 | `@aws-sdk/s3-request-presigner` | Generates presigned GET URLs for audio tracks |
 
-Dev: `vite`, `typescript`, `vitest` (unit tests), `eslint` + `@typescript-eslint/*` (linting).
+Dev: `vite`, `typescript`, `vitest` with `playwright` (tests in real browsers), `eslint` + `@typescript-eslint/*` (linting, including rules that use type information).
 
 ## TypeScript versions
 
@@ -44,7 +44,7 @@ cp frontend-config.example.ts src/frontend-config.ts
 npm install
 npx playwright install chromium firefox   # test browsers, needed once per machine
 npm run dev          # Vite dev server at http://localhost:5173
-npm run lint         # ESLint (automatically run by build)
+npm run lint         # ESLint, also rejects deprecated APIs (automatically run by build)
 npm test             # Vitest tests in Chromium and Firefox (single run)
 npm run test:coverage # Chromium only, with coverage
 npm run test:watch   # Vitest in watch mode
@@ -57,8 +57,6 @@ npm run preview      # preview the production build locally
 Tests run in headless Chromium and Firefox using [Vitest browser mode](https://vitest.dev/guide/browser/) with Playwright. The DOM, `localStorage` and the `<audio>` element are real. Cognito and S3 are replaced by the fakes in `src/test/fakes.ts`, so no AWS account is needed. `src/frontend-config.ts` must exist, the example values are sufficient.
 
 Coverage is collected in Chromium only, because the `v8` coverage provider does not support Firefox. WebKit is not tested.
-
-Tests marked with `it.fails` document known bugs listed in `fix-plan.md`.
 
 ## Deployment
 
@@ -79,35 +77,65 @@ Then run:
 npm run deploy       # build + upload to v2/ + invalidate the CloudFront cache for /v2/*
 ```
 
+The files in `assets/` have a content hash in their name, so they are uploaded with `Cache-Control: public, max-age=31536000, immutable`. All other files, e.g. `index.html`, are uploaded with `Cache-Control: no-cache`.
+
 Open `https://<your domain>/v2/index.html`. The URL must include `index.html`, because CloudFront only applies the default root object to the bucket root.
 
 ## Architecture
 
 ```
 src/
-  config.ts   — reads frontend-config.ts, exports typed AppConfig
-  auth.ts     — CognitoAuth: login, logout, session restore, credential provider
-  s3.ts       — S3Browser: list(), presignUrl()
-  player.ts   — AudioPlayer: play-by-key, pause, resume, stop, URL refresh
-  app.ts      — App: full DOM-based UI (login view, browser view, player bar)
-  main.ts     — entry point; wires services together and mounts App
-  style.css   — dark-theme CSS with custom properties
+  config.ts       — reads frontend-config.ts, exports typed AppConfig
+  environment.ts  — the type of frontend-config.ts
+  frontend-config.ts — your values from the CDK outputs, not in git (see Setup)
+  auth.ts         — AuthService: login, new password, logout, session restore, AWS credentials
+  s3.ts           — S3Browser: list(), presignUrl()
+  player.ts       — AudioPlayer: play-by-key, pause, resume, stop, URL refresh and error recovery
+  app.ts          — App: switches views, navigation, playback queue, state restore
+  login-view.ts   — sign-in and new password forms
+  browser-view.ts — top bar, breadcrumb and file list
+  player-bar.ts   — PlayerBar: playback controls and notices
+  player-state.ts — player state in localStorage
+  dom.ts          — DOM and formatting helpers
+  log.ts          — console messages with a prefix per part, e.g. [Auth]
+  main.ts         — entry point; wires services together and mounts App
+  style.css       — dark-theme CSS with custom properties
+  test/           — fakes for AuthService and S3Browser, a short audio file, test setup
 ```
 
 ### Presigned URL refresh
 
-`AudioPlayer` tracks the expiry of the current presigned URL and schedules a background refresh 5 minutes before it expires. On refresh:
+`S3Browser.presignUrl(key)` returns a presigned URL and the time when it stops working. A URL is valid for at most one hour (`MAX_URL_LIFETIME_SECONDS` in `s3.ts`), and for less if the AWS credentials that sign it expire sooner, because it stops working with them.
 
-1. A new presigned URL is fetched from S3.
+`AudioPlayer` schedules a background refresh 5 minutes before the URL expires (`REFRESH_BEFORE_EXPIRY_MS`), or halfway for short-lived URLs, but never sooner than 5 seconds. On refresh:
+
+1. A new presigned URL is fetched.
 2. The `<audio>` element's `src` is swapped.
-3. Playback position is restored and play resumes if it was playing.
+3. The playback position is restored, and playback resumes if it was playing.
 4. The refresh timer re-arms itself, so arbitrarily long sessions are supported.
 
-URL validity is set to **1 hour** (`URL_EXPIRES_SECONDS` in `player.ts`). Adjust together with `REFRESH_BEFORE_EXPIRY_MS` if needed.
+If a refresh fails, it is tried again after 30 seconds, up to three failures in a row. Then the player reports the error. If the session has expired, it reports that at once, and the app shows the login form. If playback fails anyway, e.g. because a URL expired early, the URL is replaced and playback continues at the same position, up to twice without progress.
 
-### Credential refresh
+Every load, refresh and `stop()` starts a new generation, so only the latest one can change the audio element. A track that is replaced while it loads is dropped silently.
 
-`AuthService.getCredentials()` is passed as a **dynamic credential provider** to the `S3Client`. The SDK calls it before each request. It:
+### Credentials
 
-1. Calls `getValidSession()` which transparently refreshes the Cognito session via the stored refresh token when the ID/access tokens expire.
-2. Caches the Identity Pool credential provider keyed by the current ID token. A new provider is created only when the Cognito token rotates, ensuring Identity Pool credentials are kept in sync.
+Amplify handles the Cognito User Pool: it stores the tokens and refreshes them with the refresh token when they expire. The AWS credentials come from the Identity Pool, via `AuthService.getCredentials(minLifetimeMs)`:
+
+1. `fetchAuthSession()` returns the current ID token. A rejected refresh token or a missing session is a `SessionExpiredError`. Other errors, e.g. a network failure, are not.
+2. The Identity Pool credential provider is cached by ID token, so a new one is created only when Amplify has rotated the token.
+3. The credentials are cached until they would expire in less than `minLifetimeMs`. Then new ones are fetched. Calls that overlap share one fetch.
+4. Signing out clears all of this. A request that was running during sign-out fails with `SessionExpiredError` instead of returning the credentials of a signed-out user.
+
+`S3Browser` creates a short-lived `S3Client` for each request with the credentials from `AuthService`. A long-lived client would keep the credentials that it got first.
+
+### Saved player state
+
+The volume, the current track and its position are saved in `localStorage` (`s3-media-player:state`) and restored after a reload or a new sign-in, when the folder of the track is shown.
+
+- **Sign out** (the button) removes the track and position and keeps the volume, so that the next user of the browser does not see the track of the previous one.
+- **An expired session** keeps the state on purpose, so that the next sign-in resumes where playback stopped. The key of the track, i.e. its path and file name in the bucket, stays in the browser until someone uses the sign-out button. This is no problem on a personal device. On a shared browser, use the sign-out button.
+
+### Log messages
+
+Refreshes of tokens, AWS credentials and presigned URLs are logged to the browser console with a prefix, `[Auth]` or `[AudioPlayer]`, e.g. `[Auth] Fetched new AWS credentials, valid until 14:32:10 (reason: none cached)`. They never contain tokens, credentials or URLs, only S3 keys, times and counts. Use the prefix as a filter in the console.
