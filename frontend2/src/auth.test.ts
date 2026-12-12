@@ -112,6 +112,21 @@ describe('AuthService', () => {
         expect(localStorage).toHaveLength(0);
     });
 
+    it('signs in after a sign-out failed', async () => {
+        replies = [passwordVerifier, signedIn(), passwordVerifier, signedIn()];
+        const auth = new AuthService();
+        await auth.login('user', 'password');
+        // Amplify removes the stored tokens while signing out
+        vi.spyOn(Storage.prototype, 'removeItem').mockImplementationOnce(() => {
+            throw new Error('Storage is broken');
+        });
+
+        await expect(auth.logout()).rejects.toThrow('Storage is broken');
+
+        await expect(auth.login('user', 'password')).resolves.toEqual({ status: 'success' });
+        await expect(auth.restoreSession()).resolves.toBeUndefined();
+    });
+
     it('signs in while another session is stored', async () => {
         replies = [passwordVerifier, signedIn(), passwordVerifier, signedIn()];
         const auth = new AuthService();

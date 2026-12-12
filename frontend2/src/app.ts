@@ -116,7 +116,7 @@ export class App {
                 renderNewPassword(this.mainEl, this.auth, {
                     onSignedIn: () => this.enterBrowser(),
                     onCancel: () => {
-                        void this.auth.logout();
+                        this.logout();
                         this.show('login');
                     },
                 });
@@ -237,11 +237,16 @@ export class App {
      */
     private signOut(): void {
         this.navigationId++;
-        void this.auth.logout();
+        this.logout();
         this.player.stop();
         this.queue = [];
         writePlayerState({ volume: this.player.volume, trackKey: null, currentTime: 0, wasPlaying: false });
         this.show('login');
+    }
+
+    /** Signs out in the background. The login form is shown without waiting for it. */
+    private logout(): void {
+        this.auth.logout().catch((err: unknown) => console.error('[App] Sign-out failed', err));
     }
 
     private applyPersistedVolume(): void {

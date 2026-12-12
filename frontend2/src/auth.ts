@@ -74,8 +74,10 @@ export class AuthService {
         this.cachedIdToken = null;
         this.credProvider = null;
         this.cachedCredentials = null;
-        this.signingOut = this.signingOut.then(() => signOut());
-        return this.signingOut;
+        const signOutRun = this.signingOut.then(() => signOut());
+        // The next sign-out or login waits for this one, but must not fail because of it
+        this.signingOut = signOutRun.catch(() => undefined);
+        return signOutRun;
     }
 
     /**

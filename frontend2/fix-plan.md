@@ -40,7 +40,7 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 | C6 | README corrections | Docs | S | | Fix | | Open |
 | T2 | Broader test coverage | Quality | M | T1 | Optional | | Open |
 | T3 | Infrastructure test checks nothing | Quality | S | | Fix if doing S4 or S5 | | Done |
-| B9 | A failed sign-out breaks all later sign-ins | High | S | | Fix | | Open |
+| B9 | A failed sign-out breaks all later sign-ins | High | S | | Fix | | Done |
 | B10 | Failed URL refresh retries forever, session expiry not noticed | Medium | S | B2 | Fix | | Open |
 | B11 | Restore overwrites or misreports a track the user just started | Medium | S | B3 | Fix | | Open |
 | B12 | Reload while offline looks like a logout | Medium | S | | Fix | | Open |
@@ -86,7 +86,8 @@ Last checked: 2026-12-10 against branch `fix-frontend2`. Status values: Open, In
 - **S6 Skipped** for now.
 - **C1 Done.** `app.ts` keeps the view switching, navigation, queue and state restore. The rest moved to `login-view.ts`, `browser-view.ts`, `player-bar.ts` (`PlayerBar`, including seeking and notices), `player-state.ts` (storage) and `dom.ts`. No behavior change intended. The tests only changed the import of `fmtTime`. `frontend2/README.md` lists the new files.
 - **Second review (2026-12-12), all Open.** B9-B12, M9-M11, S8, S9, C7-C9 come from a code review of `frontend2/src`, `deploy/` and the config files. Lint and typecheck passed at that point. Tests were not run. C4 and C5 were extended, see the table.
-- **Next:** B9-B12 first, then M9-M11 and S8, then cleanup C4-C9, T2.
+- **B9 Done.** `AuthService.logout()` still rejects for its caller when `signOut()` fails, but the internal chain recovers, so the next `logout()` and `login()` run. `App` signs out through a helper that logs a failure instead of leaving an unhandled rejection. The new test in `auth.test.ts` makes the token removal throw once, and fails on the old code in both browsers. The app-level part has no test of its own.
+- **Next:** B10-B12 first, then M9-M11 and S8, then cleanup C4-C9, T2.
 
 ## Order of work
 
