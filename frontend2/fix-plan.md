@@ -40,6 +40,18 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 | C6 | README corrections | Docs | S | | Fix | | Open |
 | T2 | Broader test coverage | Quality | M | T1 | Optional | | Open |
 | T3 | Infrastructure test checks nothing | Quality | S | | Fix if doing S4 or S5 | | Done |
+| B9 | A failed sign-out breaks all later sign-ins | High | S | | Fix | | Open |
+| B10 | Failed URL refresh retries forever, session expiry not noticed | Medium | S | B2 | Fix | | Open |
+| B11 | Restore overwrites or misreports a track the user just started | Medium | S | B3 | Fix | | Open |
+| B12 | Reload while offline looks like a logout | Medium | S | | Fix | | Open |
+| M9 | Seek bar keeps the old position on track change | Low | S | | Fix | | Open |
+| M10 | Mobile keyboards capitalise the username | Low | S | | Fix | | Open |
+| M11 | Keyboard focus is lost on navigation | Medium | S | C3 | Fix | | Open |
+| S8 | Credentials race after sign-out, duplicate credential fetches | Low | S | S2 | Fix | | Open |
+| S9 | Saved track stays in `localStorage` after session expiry | Low | S | S3 | Document only | | Open |
+| C7 | Small cleanups from the second review | Style | S | | Optional | | Open |
+| C8 | `build` and `deploy` do not run the tests | Style | S | | Optional | | Open |
+| C9 | File list is not sorted naturally | Style | S | | Optional | | Open |
 
 ## Progress
 
@@ -73,7 +85,8 @@ Last checked: 2026-12-10 against branch `fix-frontend2`. Status values: Open, In
 - **S7 In progress.** The root `README.md` lists the app's domain, `http://localhost:5173` and `http://localhost:3000` as allowed origins instead of `*`. The XML example is removed, so the origins are listed only once. The media bucket still allows `*` (checked on 2026-12-10). Still to do: apply the configuration to the bucket, then check listing and playback from the deployed app and from local development.
 - **S6 Skipped** for now.
 - **C1 Done.** `app.ts` keeps the view switching, navigation, queue and state restore. The rest moved to `login-view.ts`, `browser-view.ts`, `player-bar.ts` (`PlayerBar`, including seeking and notices), `player-state.ts` (storage) and `dom.ts`. No behavior change intended. The tests only changed the import of `fmtTime`. `frontend2/README.md` lists the new files.
-- **Next:** cleanup C4-C6, T2.
+- **Second review (2026-12-12), all Open.** B9-B12, M9-M11, S8, S9, C7-C9 come from a code review of `frontend2/src`, `deploy/` and the config files. Lint and typecheck passed at that point. Tests were not run. C4 and C5 were extended, see the table.
+- **Next:** B9-B12 first, then M9-M11 and S8, then cleanup C4-C9, T2.
 
 ## Order of work
 
@@ -83,7 +96,8 @@ Last checked: 2026-12-10 against branch `fix-frontend2`. Status values: Open, In
 4. **Browsing:** B6, B7, B8, M7, C2, C3, M1
 5. **Sign-out:** S1, S2, S3
 6. **Deployment and infrastructure:** T3, M8, S4, S5, S7, S6
-7. **Cleanup:** C1, C4, C5, C6, T2
+7. **Second review fixes:** B9, B10, B11, B12, then M9, M10, M11, S8
+8. **Cleanup:** C1, C4, C5, C6, C7, C8, C9, S9, T2
 
 ---
 
@@ -191,6 +205,37 @@ Last checked: 2026-12-10 against branch `fix-frontend2`. Status values: Open, In
 - Keep the old frontend's local development origin if you still use it.
 - **Done when:** listing and playback work from both origins.
 
+### B9: A failed sign-out breaks all later sign-ins
+- `auth.ts`, `logout()`: `this.signingOut = this.signingOut.then(() => signOut())` stays rejected after one failure. Every later `logout()` and `login()` then rejects at once.
+- Catch the error inside the chain and log it, so the chain always recovers. Local data must still be cleared.
+- `app.ts`: `void this.auth.logout()` in `signOut()` and in the cancel handler also leaves an unhandled rejection. Handle it there too.
+- **Done when:** a test where `signOut()` rejects once shows that the next login works and no unhandled rejection occurs.
+
+### B10: Failed URL refresh retries forever, session expiry not noticed
+- `player.ts`, `refreshUrl()`: the retry every 30 s has no limit and never calls `onError`.
+- Limit the retries and call `onError` when they are used up.
+- Report `SessionExpiredError` through a separate callback, and let `App` call `expireSession()`.
+- **Done when:** a test where `presignUrl` rejects with `SessionExpiredError` shows the login form, and one with a network error stops after the limit.
+
+### B11: Restore overwrites or misreports a track the user just started
+- `app.ts`, `restorePlayerState()`: if the user starts a track while `restore()` presigns, the restore becomes stale and returns normally. The app then shows "Restored at …" for a track that was not restored.
+- Let `loadTrack` report that it was superseded, or compare `currentTrackKey` after the `await`. Show no notice in that case.
+- **Done when:** a test with a delayed restore and a click on a track shows the clicked track and no restore notice.
+
+### B12: Reload while offline looks like a logout
+- `app.ts`, `init()`: every error from `restoreSession()`, including network errors, goes to the login form without a message.
+- Only `SessionExpiredError` should do that. Other errors should show a message with a retry button.
+- **Done when:** a test with a rejected `restoreSession()` (network error) shows a retry, and one with `SessionExpiredError` shows the login form.
+
+### S8: Credentials race after sign-out, duplicate credential fetches
+- `auth.ts`, `getCredentials()`: `getIdToken()` is awaited, `logout()` runs, then the old token recreates `credProvider` and the cached credentials for the signed-out user. Take a session counter before the `await` and compare it afterwards.
+- Concurrent calls each fetch from the Identity Pool. Cache the promise of the running fetch.
+- **Done when:** tests show that a call that overlaps a sign-out leaves no cached credentials, and that two concurrent calls fetch once.
+
+### S9: Saved track stays in `localStorage` after session expiry
+- This is on purpose (S3), so that the next sign-in resumes. Another user of the same browser can see the track key, though.
+- Document it in `frontend2/README.md`. No code change planned.
+
 ## Smaller bugs
 
 | ID | Change | Done when |
@@ -203,6 +248,9 @@ Last checked: 2026-12-10 against branch `fix-frontend2`. Status values: Open, In
 | M6 | Update the error message in place, keeping the username. Separate login errors from restore errors. | Username stays after a wrong password. |
 | M7 | Play only audio extensions (`mp3`, plus any others you store). Other files stay visible, but are not playable. (Changed from hiding them.) | Cover images and text files cannot be played, and are not in the queue. |
 | M8 | `deploy.js`: upload hashed assets with a long `max-age` and `immutable`, and `index.html` with `no-cache`. | Response headers show both values. |
+| M9 | `player-bar.ts`, `updateSeekBar()`: reset the seek bar to 0 when the duration is not valid, e.g. while a new track loads. | The thumb is at 0 after changing the track. |
+| M10 | `login-view.ts`: add `autocapitalize="none"`, `autocorrect="off"` and `spellcheck="false"` to the username input. Cognito usernames are case-sensitive. | The first letter is not capitalised on a phone. |
+| M11 | `browser-view.ts`: after a navigation, move focus to the new list or the breadcrumb, because `replaceChildren` drops it to `<body>`. | Keyboard users keep their place after opening a folder. |
 
 ## Code style and maintenance
 
@@ -211,8 +259,11 @@ Last checked: 2026-12-10 against branch `fix-frontend2`. Status values: Open, In
 | C1 | Split `app.ts` into login view, browser view, player bar, state storage and DOM helpers. Do this after the behavior fixes. |
 | C2 | Toggle the `playing` class on existing rows instead of rebuilding the list. |
 | C3 | Put a `<button>` inside each list row, add `aria-label`s to the controls and seek bar, and keep a visible focus style. |
-| C4 | Remove `seekTo()` and `duration ?? 0`. Merge `config.ts` and `environment.ts`, which also changes the config file format used in CI and your private branch. |
-| C5 | Enable type-aware `typescript-eslint` rules, including `no-floating-promises`. Drop `--ext .ts`. |
+| C4 | Remove `seekTo()`, the unused export of `clampVolume`, and fix `duration ?? 0` (`NaN` is not nullish, use `Number.isFinite`). Merge `config.ts` and `environment.ts`, which also changes the config file format used in CI and your private branch. |
+| C5 | Enable type-aware `typescript-eslint` rules, including `no-floating-promises`. Drop `--ext .ts`. These rules would also catch the unhandled promises in B9 and B11. |
+| C7 | `isAudioFile()`: replace the `includes('.')` guard with one regex, which also stops `.mp3` hidden files from counting. Use `errorMessage()` instead of `(err as Error).message` in `login-view.ts`. Do not set empty attributes such as `class=""` in `el()`. Check the element in `main.ts` instead of `getElementById('app')!`. Extract the repeated UI calls in `restorePlayerState()` into a helper. |
+| C8 | `package.json`: let `build` or `deploy` run the tests, so a deploy cannot ship with failing tests. |
+| C9 | `browser-view.ts` or `s3.ts`: sort the files with `localeCompare(…, undefined, { numeric: true })`, so `track2` comes before `track10`. |
 | C6 | `frontend2/README.md`: correct the class name and the credential caching description. Root `README.md`: add the `frontend2` configuration steps. |
 
 ## Quality
