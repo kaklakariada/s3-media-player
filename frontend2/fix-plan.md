@@ -45,7 +45,7 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 | B11 | Restore overwrites or misreports a track the user just started | Medium | S | B3 | Fix | | Done |
 | B12 | Reload while offline looks like a logout | Medium | S | | Fix | | Done |
 | M9 | Seek bar keeps the old position on track change | Low | S | | Fix | | Done |
-| M10 | Mobile keyboards capitalise the username | Low | S | | Fix | | Open |
+| M10 | Mobile keyboards capitalise the username | Low | S | | Fix | | Done |
 | M11 | Keyboard focus is lost on navigation | Medium | S | C3 | Fix | | Open |
 | S8 | Credentials race after sign-out, duplicate credential fetches | Low | S | S2 | Fix | | Open |
 | S9 | Saved track stays in `localStorage` after session expiry | Low | S | S3 | Document only | | Open |
@@ -93,7 +93,8 @@ Last checked: 2026-12-10 against branch `fix-frontend2`. Status values: Open, In
 - **B11 Done.** `AudioPlayer.restore()` resolves to `true` if the track was loaded, and to `false` if a newer load or `stop()` replaced it. `App` then shows no "Restored" notice, and does not start the paused fallback. A load that fails after it was replaced is no longer an error either, for `play()` and `restore()`. Restore cannot replace a track that the user started, because the newer load always wins (B3). Tests in `player.test.ts` and `app.test.ts` fail on the old code.
 - **B12 Done.** `init()` shows the login form only for `SessionExpiredError`. Amplify clears the tokens and returns no session for a rejected refresh token (`NotAuthorizedException`), and throws for network and service errors while keeping the tokens, so the two cases can be told apart. Any other error shows "Cannot check your session: …" with a Retry button, which runs `init()` again, and a "Sign in again" button. `FakeAuthService.restoreSession()` now throws `SessionExpiredError` without a session, like the real service. Two tests in `app.test.ts` fail on the old code. Not checked: a reload in a real offline browser, and how the two buttons look.
 - **M9 Done.** `PlayerBar.updateSeekBar()` moves the thumb to 0 when the duration is not valid. That alone was not enough: no `timeupdate` event arrives when a new source is loaded, in Chromium or Firefox, so `AudioPlayer` also reports the `emptied` event of the audio element as a time update. Test in `app.test.ts` loads a missing file after a restore at 25 %, and fails on the old code in both browsers.
-- **Next:** M10, M11 and S8 first, then M9-M11 and S8, then cleanup C4-C9, T2.
+- **M10 Done.** The username input has `autocapitalize="none"`, `autocorrect="off"` and `spellcheck="false"`. Test in `app.test.ts` checks the attributes, and fails on the old code. Not checked: a real phone keyboard, because the attributes are only a request to the browser, and some keyboards ignore them.
+- **Next:** M11 and S8 first, then M9-M11 and S8, then cleanup C4-C9, T2.
 
 ## Order of work
 

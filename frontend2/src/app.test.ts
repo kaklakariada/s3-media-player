@@ -103,6 +103,17 @@ describe('App', () => {
         expect(root.querySelector('.listing-error')).toBeNull();
     });
 
+    it('asks phones not to capitalise or correct the username', async () => {
+        const root = mountApp(new FakeAuthService(), new FakeS3Browser());
+        await expect.poll(() => root.querySelector('#login-form')).not.toBeNull();
+
+        const user = root.querySelector('input[name=username]') as HTMLInputElement;
+
+        expect(user.getAttribute('autocapitalize')).toBe('none');
+        expect(user.getAttribute('autocorrect')).toBe('off');
+        expect(user.spellcheck).toBe(false);
+    });
+
     it('keeps the username and shows the error after a failed login', async () => {
         const auth = new FakeAuthService();
         auth.login = () => Promise.reject(new Error('Incorrect username or password.'));

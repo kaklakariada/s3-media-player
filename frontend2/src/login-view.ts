@@ -16,7 +16,11 @@ export interface NewPasswordViewOptions {
 
 export function renderLogin(container: HTMLElement, auth: AuthService, options: LoginViewOptions): void {
     const form = el('form', { id: 'login-form', class: 'auth-form' });
-    const userInput = el('input', { type: 'text', name: 'username', placeholder: 'Username', autocomplete: 'username', required: '' });
+    // Cognito user names are case-sensitive, so phones must not capitalise or correct them
+    const userInput = el('input', {
+        type: 'text', name: 'username', placeholder: 'Username', autocomplete: 'username', required: '',
+        autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false',
+    });
     const passInput = el('input', { type: 'password', name: 'password', placeholder: 'Password', autocomplete: 'current-password', required: '' });
     const submitBtn = el('button', { type: 'submit' }, ['Sign in']);
 
