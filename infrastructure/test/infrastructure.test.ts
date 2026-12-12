@@ -22,7 +22,7 @@ describe('InfrastructureStack', () => {
   });
 
   test('applies the password policy', () => {
-    template.hasResourceProperties('AWS::Cognito::UserPool', {
+    expect(() => template.hasResourceProperties('AWS::Cognito::UserPool', {
       Policies: {
         PasswordPolicy: {
           MinimumLength: 12,
@@ -32,12 +32,12 @@ describe('InfrastructureStack', () => {
           RequireUppercase: true
         }
       }
-    });
+    })).not.toThrow();
   });
 
   test('revokes refresh tokens on sign-out', () => {
-    template.hasResourceProperties('AWS::Cognito::UserPoolClient', {
+    expect(() => template.hasResourceProperties('AWS::Cognito::UserPoolClient', {
       EnableTokenRevocation: true
-    });
+    })).not.toThrow();
   });
 });
