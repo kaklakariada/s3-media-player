@@ -79,7 +79,7 @@ describe('isAudioFile', () => {
         expect(isAudioFile(key)).toBe(true);
     });
 
-    it.each(['cover.jpg', 'notes.txt', 'video.mp4', 'archive.zip', 'music/album/', 'mp3', 'track.mp3.bak', 'folder.mp3/readme', ''])('rejects %s', (key) => {
+    it.each(['cover.jpg', 'notes.txt', 'video.mp4', 'archive.zip', 'music/album/', 'mp3', 'track.mp3.bak', 'folder.mp3/readme', '', '.mp3', 'music/.mp3', 'track.'])('rejects %s', (key) => {
         expect(isAudioFile(key)).toBe(false);
     });
 });

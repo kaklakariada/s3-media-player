@@ -1,6 +1,6 @@
 /** The forms for signing in and for replacing a temporary password. */
 import { AuthService } from './auth';
-import { el } from './dom';
+import { el, errorMessage } from './dom';
 
 export interface LoginViewOptions {
     /** Shown on the form, e.g. after the session expired. */
@@ -48,7 +48,7 @@ export function renderLogin(container: HTMLElement, auth: AuthService, options: 
                 await options.onSignedIn();
             })
             .catch((err: unknown) => {
-                errorEl.textContent = (err as Error).message ?? 'Login failed';
+                errorEl.textContent = errorMessage(err);
                 passInput.value = '';
                 setBusy(false);
                 passInput.focus();
@@ -91,7 +91,7 @@ export function renderNewPassword(container: HTMLElement, auth: AuthService, opt
             .completeNewPassword(passInput.value)
             .then(() => options.onSignedIn())
             .catch((err: unknown) => {
-                errorEl.textContent = (err as Error).message ?? 'Setting the password failed';
+                errorEl.textContent = errorMessage(err);
                 setBusy(false);
             });
     });

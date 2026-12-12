@@ -103,6 +103,22 @@ describe('App', () => {
         expect(root.querySelector('.listing-error')).toBeNull();
     });
 
+    it('puts a class on the current folder in the breadcrumb only', async () => {
+        const auth = new FakeAuthService();
+        auth.loggedIn = true;
+        const s3 = new FakeS3Browser();
+        s3.folders.set('', [folderItem('album/')]);
+        const root = mountApp(auth, s3);
+        await expect.poll(() => root.querySelector('.file-list .name')?.textContent).toBe('album');
+        rowButton(root.querySelector('.file-list li')!).click();
+        await expect.poll(() => root.querySelectorAll('.breadcrumb a').length).toBe(2);
+
+        const [bucket, album] = root.querySelectorAll('.breadcrumb a');
+
+        expect(bucket.hasAttribute('class')).toBe(false);
+        expect(album.getAttribute('class')).toBe('current');
+    });
+
     it('asks phones not to capitalise or correct the username', async () => {
         const root = mountApp(new FakeAuthService(), new FakeS3Browser());
         await expect.poll(() => root.querySelector('#login-form')).not.toBeNull();

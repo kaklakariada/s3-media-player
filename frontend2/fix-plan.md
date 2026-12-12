@@ -37,7 +37,7 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 | C3 | Not usable by keyboard | Medium | S | | Fix | | Done |
 | C4 | Leftover code | Style | S | | Optional | | Done |
 | C5 | Stricter linting | Style | S | | Optional | | Done |
-| C6 | README corrections | Docs | S | | Fix | | Open |
+| C6 | README corrections | Docs | S | | Fix | | Done |
 | T2 | Broader test coverage | Quality | M | T1 | Optional | | Open |
 | T3 | Infrastructure test checks nothing | Quality | S | | Fix if doing S4 or S5 | | Done |
 | B9 | A failed sign-out breaks all later sign-ins | High | S | | Fix | | Done |
@@ -48,9 +48,9 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 | M10 | Mobile keyboards capitalise the username | Low | S | | Fix | | Done |
 | M11 | Keyboard focus is lost on navigation | Medium | S | C3 | Fix | | Done |
 | S8 | Credentials race after sign-out, duplicate credential fetches | Low | S | S2 | Fix | | Done |
-| S9 | Saved track stays in `localStorage` after session expiry | Low | S | S3 | Document only | | Open |
-| C7 | Small cleanups from the second review | Style | S | | Optional | | Open |
-| C8 | `build` and `deploy` do not run the tests | Style | S | | Optional | | Open |
+| S9 | Saved track stays in `localStorage` after session expiry | Low | S | S3 | Document only | | Done |
+| C7 | Small cleanups from the second review | Style | S | | Optional | | Done |
+| C8 | `build` and `deploy` do not run the tests | Style | S | | Optional | | Skipped |
 | C9 | File list is not sorted naturally | Style | S | | Optional | | Open |
 | L1 | Log messages when tokens, credentials and signed URLs are refreshed | Quality | S | B10 | Fix (requested) | | Done |
 
@@ -103,7 +103,10 @@ Last checked: 2026-12-10 against branch `fix-frontend2`. Status values: Open, In
 - **S8 Done.** `AuthService` counts sign-outs. `getCredentials()` throws `SessionExpiredError` if the user signed out while it waited for the ID token or for the Identity Pool, so nobody gets the credentials of a signed-out user and nothing is cached for one. Calls that overlap share one running fetch, so the Identity Pool is asked once. A failed fetch is not remembered. Tests in `auth.test.ts` (overlapping calls, sign-out before and during the fetch) fail on the old code. Callers already ignore results of stale navigations and loads, so the error from a sign-out in between does not reach the user.
 - **C4 Done, by decision without merging the config files.** Removed the unused `seekTo()`. `clampVolume` is no longer exported, and its tests now go through `AudioPlayer.setVolume()`. `AudioPlayer.duration` returns 0 until the audio element knows the duration, instead of `NaN` (`?? 0` did nothing, because `NaN` is not nullish). Test in `player.test.ts` for the duration. `config.ts` and `environment.ts` are unchanged.
 - **C5 Done.** `eslint.config.mjs` enables the rule set `recommended-type-checked-only` of `typescript-eslint` for all `.ts` files, which includes `no-floating-promises` and `no-misused-promises`. The lint script is `eslint .` without `--ext .ts`. The app code had no findings, so none of the `void` promises are hidden failures. All 47 findings were in tests and fakes: 22 unnecessary `!` and `as` (fixed automatically, the typecheck is unchanged), two unsafe `any` values from `JSON.parse` (typed), and `require-await` and `unbound-method`, which are switched off for `*.test.ts` and `src/test/` only, because the fakes implement async interfaces without awaiting and tests patch prototypes with `vi.spyOn`. A throwaway file with a floating promise and an async event handler fails the lint with both rules.
-- **Next:** cleanup C6-C9, S9 and T2.
+- **C6 Done, with S9.** `frontend2/README.md`: the sections on presigned URLs and credentials are rewritten for the current code (the old text named `URL_EXPIRES_SECONDS` in `player.ts` and an `S3Client` that calls `getCredentials()` as a provider, neither exists any more). New sections on the saved player state (S9: sign-out clears the track, an expired session keeps it on purpose) and the log messages. The dependency list, the file list and the sentence about `it.fails` tests (there are none) are corrected. The root `README.md` has the steps to configure and deploy `frontend2`, and the test browsers in its development section. Not checked: the README steps on a clean machine.
+- **C7 Done.** `isAudioFile()` uses one regex, and `.mp3` or `music/.mp3` (hidden files) are not audio. The login forms use `errorMessage()`. The breadcrumb no longer sets `class=""` on the links; `el()` itself is unchanged, because empty attributes like `required=""` are correct. `main.ts` throws a clear error if `#app` is missing. The two UI calls and the notice of `restorePlayerState()` moved to `showRestored()`. Tests in `s3.test.ts` and `app.test.ts`.
+- **C8 Skipped** (decision). `build` and `deploy` do not run the tests.
+- **Next:** C9 and T2.
 
 ## Order of work
 

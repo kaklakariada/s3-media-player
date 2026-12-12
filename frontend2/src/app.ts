@@ -301,6 +301,13 @@ export class App {
         savePlayerState(this.player);
     }
 
+    /** Shows the restored track, with the position where it continues. */
+    private showRestored(note = ''): void {
+        this.updatePlayerBar();
+        this.playerBar.updateSeekBar();
+        this.playerBar.showNotice(`Restored at ${fmtTime(this.player.currentTime)}${note}`);
+    }
+
     private async restorePlayerState(): Promise<void> {
         // Signed out while the folder was loading
         if (this.view !== 'browser') return;
@@ -320,18 +327,14 @@ export class App {
         try {
             // Nothing to show if the user started another track in the meantime
             if (!(await this.player.restore(state.trackKey, state.currentTime, state.wasPlaying))) return;
-            this.updatePlayerBar();
-            this.playerBar.updateSeekBar();
-            this.playerBar.showNotice(`Restored at ${fmtTime(this.player.currentTime)}`);
+            this.showRestored();
         } catch (err) {
             // Browser autoplay policies may block resume without a user gesture.
             // In that case restore in paused state so user can continue with one click.
             if (state.wasPlaying) {
                 try {
                     if (!(await this.player.restore(state.trackKey, state.currentTime, false))) return;
-                    this.updatePlayerBar();
-                    this.playerBar.updateSeekBar();
-                    this.playerBar.showNotice(`Restored at ${fmtTime(this.player.currentTime)} (tap play to continue)`);
+                    this.showRestored(' (tap play to continue)');
                     return;
                 } catch {
                     // Fall through to the original error log.

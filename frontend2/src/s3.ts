@@ -104,10 +104,13 @@ export class S3Browser {
     }
 }
 
-/** True for the files that the player can play, by extension, ignoring the case. */
+/**
+ * True for the files that the player can play, by extension, ignoring the case.
+ * The dot must be in the file name and not its first character, so '.mp3' is a hidden file.
+ */
 export function isAudioFile(key: string): boolean {
-    const extension = key.slice(key.lastIndexOf('.') + 1).toLowerCase();
-    return key.includes('.') && AUDIO_EXTENSIONS.includes(extension);
+    const extension = /[^/]\.([^./]+)$/.exec(key)?.[1];
+    return extension !== undefined && AUDIO_EXTENSIONS.includes(extension.toLowerCase());
 }
 
 /** The folder that contains `key`, as a prefix: 'a/b.mp3' → 'a/', 'b.mp3' → ''. */

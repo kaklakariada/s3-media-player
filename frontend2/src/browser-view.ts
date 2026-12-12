@@ -72,7 +72,8 @@ function buildBreadcrumb(prefix: string, options: BrowserViewOptions): HTMLEleme
     parts.forEach((part, i) => {
         if (i > 0) nav.appendChild(el('span', { class: 'sep' }, [' / ']));
 
-        const link = el('a', { href: '#', class: i === parts.length - 1 ? 'current' : '' }, [part.label]);
+        const isCurrent = i === parts.length - 1;
+        const link = el('a', isCurrent ? { href: '#', class: 'current' } : { href: '#' }, [part.label]);
         link.addEventListener('click', (e) => {
             e.preventDefault();
             options.onNavigate(part.prefix);
