@@ -363,10 +363,11 @@ describe('App', () => {
     });
 
     describe('keyboard and screen readers', () => {
+        let library: FakeS3Browser;
         async function mountLibrary(): Promise<HTMLElement> {
             const auth = new FakeAuthService();
             auth.loggedIn = true;
-            const s3 = new FakeS3Browser();
+            const s3 = library = new FakeS3Browser();
             s3.folders.set('', [folderItem('album/'), fileItem('a.mp3'), fileItem('cover.jpg')]);
             s3.folders.set('album/', [fileItem('album/b.mp3')]);
             vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
@@ -394,6 +395,60 @@ describe('App', () => {
             rowButton(rows(root)[0]!).focus();
             await userEvent.keyboard('{Enter}');
             await expect.poll(() => root.querySelector('.file-list .name')?.textContent).toBe('b.mp3');
+        });
+
+        describe('focus after opening a folder', () => {
+            it('moves to the first item of the folder', async () => {
+                const root = await mountLibrary();
+                rowButton(rows(root)[0]!).focus();
+
+                await userEvent.keyboard('{Enter}');
+
+                await expect.poll(() => root.querySelector('.file-list .name')?.textContent).toBe('b.mp3');
+                expect(document.activeElement).toBe(rowButton(rows(root)[0]!));
+            });
+
+            it('moves to the first item when going up with the breadcrumb', async () => {
+                const root = await mountLibrary();
+                rowButton(rows(root)[0]!).click();
+                await expect.poll(() => root.querySelector('.file-list .name')?.textContent).toBe('b.mp3');
+                const bucketLink = root.querySelector('.breadcrumb a') as HTMLAnchorElement;
+                bucketLink.focus();
+
+                await userEvent.keyboard('{Enter}');
+
+                await expect.poll(() => root.querySelectorAll('.file-list li').length).toBe(3);
+                expect(document.activeElement).toBe(rowButton(rows(root)[0]!));
+            });
+
+            it('moves to the current folder in the breadcrumb when the folder is empty', async () => {
+                const root = await mountLibrary();
+                rowButton(rows(root)[0]!).focus();
+                library.folders.set('album/', []);
+
+                await userEvent.keyboard('{Enter}');
+
+                await expect.poll(() => root.querySelector('.file-list .empty')).not.toBeNull();
+                expect(document.activeElement).toBe(root.querySelector('.breadcrumb a.current'));
+            });
+
+            it('moves to the retry button when the folder cannot be listed', async () => {
+                const root = await mountLibrary();
+                library.listing = () => Promise.reject(new Error('Offline'));
+                rowButton(rows(root)[0]!).focus();
+
+                await userEvent.keyboard('{Enter}');
+
+                await expect.poll(() => root.querySelector('.retry-btn')).not.toBeNull();
+                expect(document.activeElement).toBe(root.querySelector('.retry-btn'));
+            });
+
+            it('does not take the focus when the folder is shown after signing in', async () => {
+                const root = await mountLibrary();
+
+                expect(document.activeElement).toBe(document.body);
+                expect(root.contains(document.activeElement)).toBe(false);
+            });
         });
 
         it('skips files that cannot be played when tabbing through the list', async () => {

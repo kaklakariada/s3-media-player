@@ -144,7 +144,7 @@ export class App {
             case 'browser':
                 renderBrowser(this.mainEl, this.browserState, {
                     playingKey: this.player.currentTrackKey,
-                    onNavigate: (prefix) => void this.navigate(prefix),
+                    onNavigate: (prefix) => void this.navigate(prefix, { moveFocus: true }),
                     onPlay: (item) => {
                         // The queue is the folder that the track was picked from
                         this.queue = this.audioFiles(this.browserState.items);
@@ -171,7 +171,13 @@ export class App {
     // Navigation & playback
     // -------------------------------------------------------------------------
 
-    private async navigate(prefix: string): Promise<void> {
+    /**
+     * Shows the folder `prefix`. With `moveFocus`, which is for navigation by
+     * the user, the focus moves into the new folder. Replacing the list
+     * would drop it to the page otherwise, and keyboard users would have to
+     * tab through the whole page again.
+     */
+    private async navigate(prefix: string, { moveFocus = false } = {}): Promise<void> {
         const navigationId = ++this.navigationId;
         this.browserState = { prefix, items: [], loading: true, error: null };
         this.view = 'browser';
@@ -194,6 +200,19 @@ export class App {
         }
 
         this.render();
+        if (moveFocus) this.focusContent();
+    }
+
+    /** Focuses the first thing to use in the folder: a file, the retry button, or else its name in the breadcrumb. */
+    private focusContent(): void {
+        const selectors = ['.file-list .row-btn:not(:disabled)', '.retry-btn', '.breadcrumb a.current'];
+        for (const selector of selectors) {
+            const target = this.mainEl.querySelector<HTMLElement>(selector);
+            if (target) {
+                target.focus();
+                return;
+            }
+        }
     }
 
     /** Shows the bucket root after signing in. */
