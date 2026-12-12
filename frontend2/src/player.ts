@@ -91,9 +91,11 @@ export class AudioPlayer {
     /**
      * Loads a track at a saved position and optionally starts playback.
      * Used to restore state after page reload or re-login.
+     * Resolves to false if a newer load or stop() replaced this one, so that
+     * the track was not restored. Then it is not an error either.
      */
-    async restore(key: string, atSeconds: number, autoplay: boolean): Promise<void> {
-        await this.loadTrack(key, atSeconds, autoplay);
+    async restore(key: string, atSeconds: number, autoplay: boolean): Promise<boolean> {
+        return this.loadTrack(key, atSeconds, autoplay);
     }
 
     pause(): void {
@@ -176,7 +178,8 @@ export class AudioPlayer {
         return this.generation;
     }
 
-    private async loadTrack(key: string, atSeconds: number, autoplay: boolean): Promise<void> {
+    /** Resolves to false if a newer load or stop() made this one stale. */
+    private async loadTrack(key: string, atSeconds: number, autoplay: boolean): Promise<boolean> {
         const generation = this.startGeneration();
         this.loading = true;
         this.currentKey = key;
@@ -185,9 +188,13 @@ export class AudioPlayer {
 
         try {
             const { url, expiresAt } = await this.s3.presignUrl(key);
-            if (generation !== this.generation) return;
+            if (generation !== this.generation) return false;
 
-            await this.loadUrl(url, expiresAt, atSeconds, autoplay, generation);
+            return await this.loadUrl(url, expiresAt, atSeconds, autoplay, generation);
+        } catch (err) {
+            // The failure of a track that was replaced is of no interest
+            if (generation !== this.generation) return false;
+            throw err;
         } finally {
             // A failed load leaves nothing that could be saved
             if (generation === this.generation) this.loading = false;
@@ -196,15 +203,15 @@ export class AudioPlayer {
 
     /**
      * Sets the audio source and optionally resumes playback at `atSeconds`.
-     * Returns without effect if a newer load or stop() made `generation` stale.
+     * Returns false without effect if a newer load or stop() made `generation` stale.
      */
-    private async loadUrl(url: string, expiresAt: number, atSeconds: number, autoplay: boolean, generation: number): Promise<void> {
+    private async loadUrl(url: string, expiresAt: number, atSeconds: number, autoplay: boolean, generation: number): Promise<boolean> {
         this.urlExpiresAt = expiresAt;
 
         this.audio.src = url;
         this.audio.load();
 
-        if (!(await this.waitForMetadata())) return;
+        if (!(await this.waitForMetadata())) return false;
 
         if (Number.isFinite(atSeconds) && atSeconds > 0) {
             this.audio.currentTime = atSeconds;
@@ -212,13 +219,14 @@ export class AudioPlayer {
 
         if (autoplay) {
             await this.audio.play();
-            if (generation !== this.generation) return;
+            if (generation !== this.generation) return false;
         }
 
         this.loading = false;
         this.refreshFailures = 0;
         this.scheduleRefresh();
         this.onStateChange?.();
+        return true;
     }
 
     /**

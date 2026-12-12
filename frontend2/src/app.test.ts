@@ -129,6 +129,29 @@ describe('App', () => {
         release();
     });
 
+    it('does not report a restore for a track that was replaced by the user', async () => {
+        localStorage.setItem('s3-media-player:state', JSON.stringify({ volume: 1, trackKey: 'a.mp3', currentTime: 1, wasPlaying: false }));
+        const auth = new FakeAuthService();
+        auth.loggedIn = true;
+        const s3 = new FakeS3Browser();
+        s3.folders.set('', [fileItem('a.mp3'), fileItem('b.mp3')]);
+        // Only the restore of a.mp3 is delayed
+        let release!: () => void;
+        s3.presign = (key) => key === 'a.mp3' ? new Promise((resolve) => { release = () => resolve(AUDIO_URL); }) : Promise.resolve(AUDIO_URL);
+        const root = mountApp(auth, s3);
+        await expect.poll(() => release).toBeDefined();
+
+        rowButton(root.querySelectorAll('.file-list li')[1]!).click();
+        await expect.poll(() => lastPlayer.isPlaying).toBe(true);
+        release();
+        // The late restore must not replace the track, and a failing one must not show an error either
+        await new Promise((resolve) => setTimeout(resolve, 300));
+
+        expect(lastPlayer.currentTrackKey).toBe('b.mp3');
+        expect(lastPlayer.isPlaying).toBe(true);
+        expect(root.querySelector('.restore-notice')?.textContent).toBe('');
+    });
+
     it('shows a message when resuming playback is blocked', async () => {
         localStorage.setItem('s3-media-player:state', JSON.stringify({ volume: 1, trackKey: 'a.mp3', currentTime: 0.5, wasPlaying: false }));
         const auth = new FakeAuthService();

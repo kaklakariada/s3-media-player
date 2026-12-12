@@ -50,6 +50,33 @@ describe('AudioPlayer', () => {
         expect(player.currentTime).toBeCloseTo(1, 1);
     });
 
+    it('reports whether a restore was replaced by another load', async () => {
+        let release!: () => void;
+        const presign = s3.presign;
+        s3.presign = (key) => key === 'old.mp3' ? new Promise((resolve) => { release = () => resolve(AUDIO_URL); }) : presign(key);
+        const restored = player.restore('old.mp3', 1, false);
+        await expect.poll(() => release).toBeDefined();
+
+        await player.play(KEY);
+        release();
+
+        await expect(restored).resolves.toBe(false);
+        await expect(player.restore(KEY, 1, false)).resolves.toBe(true);
+    });
+
+    it('does not report the failure of a load that was replaced by another load', async () => {
+        let fail!: () => void;
+        const presign = s3.presign;
+        s3.presign = (key) => key === 'old.mp3' ? new Promise((_, reject) => { fail = () => reject(new Error('Gone')); }) : presign(key);
+        const old = player.play('old.mp3');
+        await expect.poll(() => fail).toBeDefined();
+
+        await player.play(KEY);
+        fail();
+
+        await expect(old).resolves.toBeUndefined();
+    });
+
     it('reports the end of a track', async () => {
         const onEnded = vi.fn();
         player.onEnded = onEnded;

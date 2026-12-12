@@ -42,7 +42,7 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 | T3 | Infrastructure test checks nothing | Quality | S | | Fix if doing S4 or S5 | | Done |
 | B9 | A failed sign-out breaks all later sign-ins | High | S | | Fix | | Done |
 | B10 | Failed URL refresh retries forever, session expiry not noticed | Medium | S | B2 | Fix | | Done |
-| B11 | Restore overwrites or misreports a track the user just started | Medium | S | B3 | Fix | | Open |
+| B11 | Restore overwrites or misreports a track the user just started | Medium | S | B3 | Fix | | Done |
 | B12 | Reload while offline looks like a logout | Medium | S | | Fix | | Open |
 | M9 | Seek bar keeps the old position on track change | Low | S | | Fix | | Open |
 | M10 | Mobile keyboards capitalise the username | Low | S | | Fix | | Open |
@@ -90,7 +90,8 @@ Last checked: 2026-12-10 against branch `fix-frontend2`. Status values: Open, In
 - **B9 Done.** `AuthService.logout()` still rejects for its caller when `signOut()` fails, but the internal chain recovers, so the next `logout()` and `login()` run. `App` signs out through a helper that logs a failure instead of leaving an unhandled rejection. The new test in `auth.test.ts` makes the token removal throw once, and fails on the old code in both browsers. The app-level part has no test of its own.
 - **B10 Done.** A failed URL refresh is retried after 30 s, at most three times in a row. Then `AudioPlayer.onError` is called and `App` shows "Playback failed: …". A `SessionExpiredError` calls the new `onSessionExpired` at once without retrying, and `App` runs `expireSession()` (login form, saved track kept). The failure counter is reset by a new track and by a successful load. Tests in `player.test.ts` (retries, expired session) and `app.test.ts` (login form during playback) fail on the old code in both browsers.
 - **L1 Open (requested 2026-12-12).** See the section below.
-- **Next:** B11, B12 first, then M9-M11 and S8, then cleanup C4-C9, T2.
+- **B11 Done.** `AudioPlayer.restore()` resolves to `true` if the track was loaded, and to `false` if a newer load or `stop()` replaced it. `App` then shows no "Restored" notice, and does not start the paused fallback. A load that fails after it was replaced is no longer an error either, for `play()` and `restore()`. Restore cannot replace a track that the user started, because the newer load always wins (B3). Tests in `player.test.ts` and `app.test.ts` fail on the old code.
+- **Next:** B12 first, then M9-M11 and S8, then cleanup C4-C9, T2.
 
 ## Order of work
 

@@ -280,7 +280,8 @@ export class App {
         }
 
         try {
-            await this.player.restore(state.trackKey, state.currentTime, state.wasPlaying);
+            // Nothing to show if the user started another track in the meantime
+            if (!(await this.player.restore(state.trackKey, state.currentTime, state.wasPlaying))) return;
             this.updatePlayerBar();
             this.playerBar.updateSeekBar();
             this.playerBar.showNotice(`Restored at ${fmtTime(this.player.currentTime)}`);
@@ -289,7 +290,7 @@ export class App {
             // In that case restore in paused state so user can continue with one click.
             if (state.wasPlaying) {
                 try {
-                    await this.player.restore(state.trackKey, state.currentTime, false);
+                    if (!(await this.player.restore(state.trackKey, state.currentTime, false))) return;
                     this.updatePlayerBar();
                     this.playerBar.updateSeekBar();
                     this.playerBar.showNotice(`Restored at ${fmtTime(this.player.currentTime)} (tap play to continue)`);
