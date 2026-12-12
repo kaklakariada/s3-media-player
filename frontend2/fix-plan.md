@@ -43,7 +43,7 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 | B9 | A failed sign-out breaks all later sign-ins | High | S | | Fix | | Done |
 | B10 | Failed URL refresh retries forever, session expiry not noticed | Medium | S | B2 | Fix | | Done |
 | B11 | Restore overwrites or misreports a track the user just started | Medium | S | B3 | Fix | | Done |
-| B12 | Reload while offline looks like a logout | Medium | S | | Fix | | Open |
+| B12 | Reload while offline looks like a logout | Medium | S | | Fix | | Done |
 | M9 | Seek bar keeps the old position on track change | Low | S | | Fix | | Open |
 | M10 | Mobile keyboards capitalise the username | Low | S | | Fix | | Open |
 | M11 | Keyboard focus is lost on navigation | Medium | S | C3 | Fix | | Open |
@@ -91,7 +91,8 @@ Last checked: 2026-12-10 against branch `fix-frontend2`. Status values: Open, In
 - **B10 Done.** A failed URL refresh is retried after 30 s, at most three times in a row. Then `AudioPlayer.onError` is called and `App` shows "Playback failed: …". A `SessionExpiredError` calls the new `onSessionExpired` at once without retrying, and `App` runs `expireSession()` (login form, saved track kept). The failure counter is reset by a new track and by a successful load. Tests in `player.test.ts` (retries, expired session) and `app.test.ts` (login form during playback) fail on the old code in both browsers.
 - **L1 Open (requested 2026-12-12).** See the section below.
 - **B11 Done.** `AudioPlayer.restore()` resolves to `true` if the track was loaded, and to `false` if a newer load or `stop()` replaced it. `App` then shows no "Restored" notice, and does not start the paused fallback. A load that fails after it was replaced is no longer an error either, for `play()` and `restore()`. Restore cannot replace a track that the user started, because the newer load always wins (B3). Tests in `player.test.ts` and `app.test.ts` fail on the old code.
-- **Next:** B12 first, then M9-M11 and S8, then cleanup C4-C9, T2.
+- **B12 Done.** `init()` shows the login form only for `SessionExpiredError`. Amplify clears the tokens and returns no session for a rejected refresh token (`NotAuthorizedException`), and throws for network and service errors while keeping the tokens, so the two cases can be told apart. Any other error shows "Cannot check your session: …" with a Retry button, which runs `init()` again, and a "Sign in again" button. `FakeAuthService.restoreSession()` now throws `SessionExpiredError` without a session, like the real service. Two tests in `app.test.ts` fail on the old code. Not checked: a reload in a real offline browser, and how the two buttons look.
+- **Next:** M9, M10, M11 and S8 first, then M9-M11 and S8, then cleanup C4-C9, T2.
 
 ## Order of work
 

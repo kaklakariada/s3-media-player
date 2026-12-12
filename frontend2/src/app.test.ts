@@ -65,6 +65,44 @@ describe('App', () => {
         await expect.poll(() => root.querySelector('.file-list')).not.toBeNull();
     });
 
+    it('offers a retry instead of the login form when the session cannot be checked', async () => {
+        const auth = new FakeAuthService();
+        auth.loggedIn = true;
+        let offline = true;
+        auth.restoreSession = () => offline ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve();
+        const s3 = new FakeS3Browser();
+        s3.folders.set('', [folderItem('album/')]);
+        const root = mountApp(auth, s3);
+        await expect.poll(() => root.querySelector('.listing-error .error')?.textContent).toBe('Cannot check your session: Failed to fetch');
+        expect(root.querySelector('#login-form')).toBeNull();
+
+        offline = false;
+        (root.querySelector('.retry-btn') as HTMLButtonElement).click();
+
+        await expect.poll(() => root.querySelector('.file-list .name')?.textContent).toBe('album');
+    });
+
+    it('lets the user sign in again when the session cannot be checked', async () => {
+        const auth = new FakeAuthService();
+        auth.restoreSession = () => Promise.reject(new Error('Service unavailable'));
+        const root = mountApp(auth, new FakeS3Browser());
+        await expect.poll(() => root.querySelector('.listing-error')).not.toBeNull();
+
+        (root.querySelector('.link-btn') as HTMLButtonElement).click();
+
+        expect(root.querySelector('#login-form')).not.toBeNull();
+    });
+
+    it('shows the login form when there is no session to restore', async () => {
+        const auth = new FakeAuthService();
+        auth.restoreSession = () => Promise.reject(new SessionExpiredError());
+        const root = mountApp(auth, new FakeS3Browser());
+
+        await expect.poll(() => root.querySelector('#login-form')).not.toBeNull();
+
+        expect(root.querySelector('.listing-error')).toBeNull();
+    });
+
     it('keeps the username and shows the error after a failed login', async () => {
         const auth = new FakeAuthService();
         auth.login = () => Promise.reject(new Error('Incorrect username or password.'));

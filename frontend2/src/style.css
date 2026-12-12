@@ -110,7 +110,8 @@ p.status {
     font-size: 0.9rem;
 }
 
-.auth-form .link-btn {
+.auth-form .link-btn,
+.listing-error .link-btn {
     background: none;
     border: none;
     color: var(--text-muted);
@@ -130,6 +131,10 @@ p.status {
 
 .listing-error .retry-btn {
     margin-top: 8px;
+}
+
+.listing-error .link-btn {
+    margin: 8px 0 0 12px;
 }
 
 /* ============================================================

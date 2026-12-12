@@ -8,7 +8,7 @@ import { PlayerBar } from './player-bar';
 import { readPlayerState, savePlayerState, writePlayerState } from './player-state';
 import { basename, parentPrefix, S3Browser, S3Item } from './s3';
 
-type View = 'loading' | 'login' | 'newPassword' | 'browser';
+type View = 'loading' | 'restoreError' | 'login' | 'newPassword' | 'browser';
 
 /**
  * Top-level UI controller. Uses direct DOM manipulation — no framework.
@@ -27,6 +27,8 @@ export class App {
     private browserState: BrowserState = { prefix: '', items: [], loading: false, error: null };
     /** Shown on the login form, e.g. after the session expired. */
     private loginMessage = '';
+    /** Why the stored session could not be checked, e.g. because the device is offline. */
+    private restoreError = '';
     /**
      * The files of the folder where the current track was started. Next,
      * previous and auto-advance follow it, whichever folder is shown.
@@ -84,16 +86,23 @@ export class App {
 
     private async init(): Promise<void> {
         // Show "Loading…" while the session is restored
-        this.render();
+        this.show('loading');
         try {
             await this.auth.restoreSession();
-            await this.navigate(this.startPrefix());
-            await this.restorePlayerState();
+        } catch (err) {
+            if (err instanceof SessionExpiredError) {
+                // No session, or it can no longer be refreshed
+                this.show('login');
+                return;
+            }
+            // The session may still be valid, e.g. when offline. Signing in again would not help.
+            console.error('[App] Cannot restore the session', err);
+            this.restoreError = `Cannot check your session: ${errorMessage(err)}`;
+            this.show('restoreError');
             return;
-        } catch {
-            // no session, or expired / invalid → fall through to login
         }
-        this.show('login');
+        await this.navigate(this.startPrefix());
+        await this.restorePlayerState();
     }
 
     // -------------------------------------------------------------------------
@@ -105,6 +114,16 @@ export class App {
             case 'loading':
                 this.mainEl.replaceChildren(el('p', { class: 'status' }, ['Loading…']));
                 break;
+            case 'restoreError': {
+                const retryBtn = el('button', { type: 'button', class: 'retry-btn' }, ['Retry']);
+                retryBtn.addEventListener('click', () => void this.init());
+                const signInBtn = el('button', { type: 'button', class: 'link-btn' }, ['Sign in again']);
+                signInBtn.addEventListener('click', () => this.show('login'));
+                this.mainEl.replaceChildren(el('div', { class: 'listing-error', role: 'alert' }, [
+                    el('p', { class: 'error' }, [this.restoreError]), retryBtn, signInBtn,
+                ]));
+                break;
+            }
             case 'login':
                 renderLogin(this.mainEl, this.auth, {
                     message: this.loginMessage,

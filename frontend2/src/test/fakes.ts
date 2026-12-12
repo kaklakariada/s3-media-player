@@ -1,5 +1,5 @@
 /** Fakes for the AWS facing services, so that tests need no AWS account. */
-import type { AuthService, LoginResult } from '../auth';
+import { SessionExpiredError, type AuthService, type LoginResult } from '../auth';
 import { basename, isAudioFile, type PresignedUrl, type S3Browser, type S3Item } from '../s3';
 import silenceUrl from './silence.mp3?url';
 
@@ -67,7 +67,7 @@ export class FakeAuthService implements PublicMembers<AuthService> {
     }
 
     async restoreSession(): Promise<void> {
-        if (!this.loggedIn) throw new Error('No stored user');
+        if (!this.loggedIn) throw new SessionExpiredError();
     }
 
     async getCredentials(): ReturnType<AuthService['getCredentials']> {
