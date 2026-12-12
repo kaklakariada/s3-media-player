@@ -45,11 +45,14 @@ const invalidPassword: Reply = { status: 400, body: { __type: 'InvalidPasswordEx
 describe('AuthService', () => {
     let replies: Reply[];
     let revokeFails: boolean;
+    /** While set, the answer to GetCredentialsForIdentity waits for it. */
+    let credentialsGate: Promise<void> | null;
     let requests: { operation: string; body: Record<string, unknown> }[];
 
     beforeEach(() => {
         replies = [];
         revokeFails = false;
+        credentialsGate = null;
         requests = [];
         // The Identity Pool client passes a Request, the Amplify client a URL and options
         vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -57,6 +60,7 @@ describe('AuthService', () => {
             const operation = request.headers.get('x-amz-target')!.split('.')[1]!;
             requests.push({ operation, body: JSON.parse(await request.text()) });
             if (operation === 'RevokeToken' && revokeFails) throw new TypeError('Failed to fetch');
+            if (operation === 'GetCredentialsForIdentity') await credentialsGate;
             const reply: Reply = operation === 'RevokeToken' ? { body: {} } : replies.shift()!;
             return new Response(JSON.stringify(reply.body), { status: reply.status ?? 200 });
         });
@@ -205,6 +209,55 @@ describe('AuthService', () => {
             expect(long.accessKeyId).toBe('long');
             expect(again).toBe(long);
             expect(credentialRequests()).toBe(2);
+        });
+
+        it('fetches credentials once for calls that overlap', async () => {
+            const auth = await signIn();
+            replies.push(identity, credentialsFor(60 * MINUTE, 'only'));
+
+            const [first, second] = await Promise.all([auth.getCredentials(), auth.getCredentials(30 * MINUTE)]);
+
+            expect(second).toBe(first);
+            expect(first.accessKeyId).toBe('only');
+            expect(credentialRequests()).toBe(1);
+        });
+
+        it('fetches again after a failed fetch', async () => {
+            const auth = await signIn();
+            replies.push(identity, { status: 400, body: { __type: 'InternalErrorException', message: 'Try again' } });
+            await expect(auth.getCredentials()).rejects.toThrow();
+
+            replies.push(credentialsFor(60 * MINUTE, 'retry'));
+            const credentials = await auth.getCredentials();
+
+            expect(credentials.accessKeyId).toBe('retry');
+        });
+
+        it('gives no credentials to a request that was made before signing out', async () => {
+            const auth = await signIn();
+            replies.push(identity, credentialsFor(60 * MINUTE, 'first'));
+
+            const pending = auth.getCredentials();
+            const signingOut = auth.logout();
+
+            await expect(pending).rejects.toBeInstanceOf(SessionExpiredError);
+            await signingOut;
+            expect(credentialRequests()).toBe(0);
+        });
+
+        it('gives no credentials to a fetch that was running while signing out', async () => {
+            const auth = await signIn();
+            replies.push(identity, credentialsFor(60 * MINUTE, 'first'));
+            let answer!: () => void;
+            credentialsGate = new Promise((resolve) => { answer = resolve; });
+
+            const pending = auth.getCredentials();
+            await expect.poll(() => credentialRequests()).toBe(1);
+            const signingOut = auth.logout();
+            answer();
+
+            await expect(pending).rejects.toBeInstanceOf(SessionExpiredError);
+            await signingOut;
         });
 
         it('fetches new credentials after signing out and in', async () => {

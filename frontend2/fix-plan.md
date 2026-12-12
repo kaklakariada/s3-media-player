@@ -47,7 +47,7 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 | M9 | Seek bar keeps the old position on track change | Low | S | | Fix | | Done |
 | M10 | Mobile keyboards capitalise the username | Low | S | | Fix | | Done |
 | M11 | Keyboard focus is lost on navigation | Medium | S | C3 | Fix | | Done |
-| S8 | Credentials race after sign-out, duplicate credential fetches | Low | S | S2 | Fix | | Open |
+| S8 | Credentials race after sign-out, duplicate credential fetches | Low | S | S2 | Fix | | Done |
 | S9 | Saved track stays in `localStorage` after session expiry | Low | S | S3 | Document only | | Open |
 | C7 | Small cleanups from the second review | Style | S | | Optional | | Open |
 | C8 | `build` and `deploy` do not run the tests | Style | S | | Optional | | Open |
@@ -95,7 +95,8 @@ Last checked: 2026-12-10 against branch `fix-frontend2`. Status values: Open, In
 - **M9 Done.** `PlayerBar.updateSeekBar()` moves the thumb to 0 when the duration is not valid. That alone was not enough: no `timeupdate` event arrives when a new source is loaded, in Chromium or Firefox, so `AudioPlayer` also reports the `emptied` event of the audio element as a time update. Test in `app.test.ts` loads a missing file after a restore at 25 %, and fails on the old code in both browsers.
 - **M10 Done.** The username input has `autocapitalize="none"`, `autocorrect="off"` and `spellcheck="false"`. Test in `app.test.ts` checks the attributes, and fails on the old code. Not checked: a real phone keyboard, because the attributes are only a request to the browser, and some keyboards ignore them.
 - **M11 Done.** After a navigation by the user (folder row, breadcrumb, Retry), `App` moves the focus to the first playable or openable row of the new folder, else to the Retry button, else to the current folder in the breadcrumb. Showing the folder after signing in or restoring does not move the focus. Four tests in `app.test.ts` with real keyboard input fail on the old code, one guards against taking the focus on sign-in. Not checked: with a screen reader, which may need an announcement of the new folder (for example an `aria-live` region or a focused heading).
-- **Next:** S8 first, then M9-M11 and S8, then cleanup C4-C9, T2.
+- **S8 Done.** `AuthService` counts sign-outs. `getCredentials()` throws `SessionExpiredError` if the user signed out while it waited for the ID token or for the Identity Pool, so nobody gets the credentials of a signed-out user and nothing is cached for one. Calls that overlap share one running fetch, so the Identity Pool is asked once. A failed fetch is not remembered. Tests in `auth.test.ts` (overlapping calls, sign-out before and during the fetch) fail on the old code. Callers already ignore results of stale navigations and loads, so the error from a sign-out in between does not reach the user.
+- **Next:** L1 (logging), then cleanup C4-C9, S9 and T2.
 
 ## Order of work
 

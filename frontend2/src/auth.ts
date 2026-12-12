@@ -47,6 +47,10 @@ export class AuthService {
     private cachedIdToken: string | null = null;
     private credProvider: CredentialProvider | null = null;
     private cachedCredentials: Credentials | null = null;
+    /** The running fetch of credentials, shared by all callers that need them meanwhile. */
+    private fetching: { provider: CredentialProvider; promise: Promise<Credentials> } | null = null;
+    /** Counts sign-outs. A request that started before one must not store anything after it. */
+    private sessionNumber = 0;
     private newPasswordPending = false;
     private signingOut: Promise<void> = Promise.resolve();
 
@@ -71,9 +75,11 @@ export class AuthService {
     /** Removes the stored tokens and revokes the refresh token. */
     logout(): Promise<void> {
         this.newPasswordPending = false;
+        this.sessionNumber++;
         this.cachedIdToken = null;
         this.credProvider = null;
         this.cachedCredentials = null;
+        this.fetching = null;
         const signOutRun = this.signingOut.then(() => signOut());
         // The next sign-out or login waits for this one, but must not fail because of it
         this.signingOut = signOutRun.catch(() => undefined);
@@ -96,9 +102,15 @@ export class AuthService {
      * The credentials stay valid for at least `minLifetimeMs`. Cached
      * credentials that expire sooner are replaced by new ones. Anything signed
      * with them, e.g. a presigned URL, stops working when they expire.
+     *
+     * Calls that overlap share one fetch. Throws SessionExpiredError if the
+     * user signs out while the credentials are requested, so that nobody
+     * receives the credentials of a signed-out user.
      */
     async getCredentials(minLifetimeMs = DEFAULT_MIN_CREDENTIAL_LIFETIME_MS): Promise<Credentials> {
+        const sessionNumber = this.sessionNumber;
         const idToken = await this.getIdToken();
+        if (sessionNumber !== this.sessionNumber) throw new SessionExpiredError();
 
         if (idToken !== this.cachedIdToken || !this.credProvider) {
             this.cachedIdToken = idToken;
@@ -115,9 +127,20 @@ export class AuthService {
         if (cached && lifetimeMs(cached) >= minLifetimeMs) return cached;
 
         const provider = this.credProvider;
-        const credentials = await provider();
-        // Do not keep credentials of a user who signed out in the meantime
-        if (provider === this.credProvider) this.cachedCredentials = credentials;
+        if (this.fetching?.provider !== provider) {
+            const promise: Promise<Credentials> = provider()
+                .then((credentials) => {
+                    // Do not keep credentials of a user who signed out in the meantime
+                    if (provider === this.credProvider) this.cachedCredentials = credentials;
+                    return credentials;
+                })
+                .finally(() => {
+                    if (this.fetching?.promise === promise) this.fetching = null;
+                });
+            this.fetching = { provider, promise };
+        }
+        const credentials = await this.fetching.promise;
+        if (sessionNumber !== this.sessionNumber) throw new SessionExpiredError();
         return credentials;
     }
 
