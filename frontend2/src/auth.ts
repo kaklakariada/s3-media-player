@@ -1,7 +1,11 @@
 import { Amplify } from 'aws-amplify';
 import { confirmSignIn, fetchAuthSession, signIn, signOut, type SignInOutput } from 'aws-amplify/auth';
+import { Hub } from 'aws-amplify/utils';
 import { fromCognitoIdentityPool } from '@aws-sdk/credential-provider-cognito-identity';
 import config from './config';
+import { clockTime, createLog, describeDuration } from './log';
+
+const log = createLog('Auth');
 
 type CredentialProvider = ReturnType<typeof fromCognitoIdentityPool>;
 type Credentials = Awaited<ReturnType<CredentialProvider>>;
@@ -27,6 +31,24 @@ Amplify.configure({
             userPoolClientId: config.userPoolClientId,
         },
     },
+});
+
+// Amplify refreshes the tokens by itself, so this is the only way to see it
+Hub.listen('auth', ({ payload }) => {
+    switch (payload.event) {
+        case 'signedIn':
+            log.info('Signed in');
+            break;
+        case 'signedOut':
+            log.info('Signed out');
+            break;
+        case 'tokenRefresh':
+            log.info('Refreshed the Cognito tokens');
+            break;
+        case 'tokenRefresh_failure':
+            log.warn(`Refreshing the Cognito tokens failed: ${payload.data.error?.message ?? 'unknown error'}`);
+            break;
+    }
 });
 
 /**
@@ -92,6 +114,7 @@ export class AuthService {
      */
     async restoreSession(): Promise<void> {
         await this.getIdToken();
+        log.info('Restored the session');
     }
 
     /**
@@ -112,7 +135,10 @@ export class AuthService {
         const idToken = await this.getIdToken();
         if (sessionNumber !== this.sessionNumber) throw new SessionExpiredError();
 
+        // Why new credentials are needed, for the log
+        let reason: string | null = null;
         if (idToken !== this.cachedIdToken || !this.credProvider) {
+            reason = this.cachedIdToken === null ? 'none cached' : 'the ID token changed';
             this.cachedIdToken = idToken;
             this.cachedCredentials = null;
             const loginKey = `cognito-idp.${config.region}.amazonaws.com/${config.userPoolId}`;
@@ -125,6 +151,10 @@ export class AuthService {
 
         const cached = this.cachedCredentials;
         if (cached && lifetimeMs(cached) >= minLifetimeMs) return cached;
+        const fetchReason = reason
+            ?? (cached
+                ? `the cached ones expire in ${describeDuration(lifetimeMs(cached))}, less than the ${describeDuration(minLifetimeMs)} needed`
+                : 'none cached');
 
         const provider = this.credProvider;
         if (this.fetching?.provider !== provider) {
@@ -132,7 +162,12 @@ export class AuthService {
                 .then((credentials) => {
                     // Do not keep credentials of a user who signed out in the meantime
                     if (provider === this.credProvider) this.cachedCredentials = credentials;
+                    const validity = credentials.expiration ? `valid until ${clockTime(credentials.expiration.getTime())}` : 'without expiry';
+                    log.info(`Fetched new AWS credentials, ${validity} (reason: ${fetchReason})`);
                     return credentials;
+                }, (err: unknown) => {
+                    log.warn(`Fetching new AWS credentials failed: ${err instanceof Error ? err.message : String(err)}`);
+                    throw err;
                 })
                 .finally(() => {
                     if (this.fetching?.promise === promise) this.fetching = null;

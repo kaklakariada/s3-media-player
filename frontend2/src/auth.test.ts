@@ -1,7 +1,9 @@
 /** Runs the real Amplify library. Only the requests to Cognito are faked. */
+import { fetchAuthSession } from 'aws-amplify/auth';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthService, SessionExpiredError } from './auth';
 import config from './config';
+import { loggedLines } from './test/logs';
 
 interface Reply {
     status?: number;
@@ -37,7 +39,7 @@ const identity: Reply = { body: { IdentityId: 'eu-west-1:identity' } };
 const credentialsFor = (lifetimeMs: number, accessKeyId = 'key'): Reply => ({
     body: {
         IdentityId: 'eu-west-1:identity',
-        Credentials: { AccessKeyId: accessKeyId, SecretKey: 'secret', SessionToken: 'session', Expiration: (Date.now() + lifetimeMs) / 1000 },
+        Credentials: { AccessKeyId: accessKeyId, SecretKey: 'secret-key-value', SessionToken: 'session-token-value', Expiration: (Date.now() + lifetimeMs) / 1000 },
     },
 });
 const invalidPassword: Reply = { status: 400, body: { __type: 'InvalidPasswordException', message: 'Too short' } };
@@ -174,6 +176,52 @@ describe('AuthService', () => {
         await expect(auth.getCredentials()).rejects.toBeInstanceOf(SessionExpiredError);
     });
 
+    describe('log messages', () => {
+        it('logs signing in, restoring and signing out', async () => {
+            replies = [passwordVerifier, signedIn()];
+            const auth = new AuthService();
+
+            await auth.login('user', 'password');
+            await auth.restoreSession();
+            await auth.logout();
+
+            await expect.poll(() => loggedLines()).toEqual(expect.arrayContaining([
+                '[Auth] Signed in', '[Auth] Restored the session', '[Auth] Signed out',
+            ]));
+        });
+
+        it('logs when Amplify refreshes the tokens, and when that fails', async () => {
+            replies = [passwordVerifier, signedIn()];
+            const auth = new AuthService();
+            await auth.login('user', 'password');
+
+            replies.push({ body: { AuthenticationResult: { AccessToken: token(), IdToken: token(), ExpiresIn: 3600 } } });
+            await fetchAuthSession({ forceRefresh: true });
+            expect(loggedLines()).toContain('[Auth] Refreshed the Cognito tokens');
+
+            replies.push({ status: 500, body: { __type: 'InternalErrorException', message: 'Cognito is down' } });
+            await expect(fetchAuthSession({ forceRefresh: true })).rejects.toThrow();
+            expect(loggedLines()).toContainEqual(expect.stringMatching(/^\[Auth\] Refreshing the Cognito tokens failed: .+/));
+        });
+
+        it('never logs tokens or credentials', async () => {
+            const result = signedIn();
+            const { IdToken, AccessToken } = (result.body as { AuthenticationResult: { IdToken: string; AccessToken: string } }).AuthenticationResult;
+            replies = [passwordVerifier, result, identity, credentialsFor(60 * 60_000, 'access-key-id-value')];
+            const auth = new AuthService();
+            await auth.login('user', 'password');
+            await auth.getCredentials();
+            await auth.logout();
+
+            const everything = loggedLines().join('\n');
+
+            expect(everything).toContain('Fetched new AWS credentials');
+            for (const secret of [IdToken, AccessToken, 'access-key-id-value', 'secret-key-value', 'session-token-value']) {
+                expect(everything).not.toContain(secret);
+            }
+        });
+    });
+
     describe('credentials', () => {
         const MINUTE = 60_000;
         const credentialRequests = () => requests.filter((r) => r.operation === 'GetCredentialsForIdentity').length;
@@ -209,6 +257,29 @@ describe('AuthService', () => {
             expect(long.accessKeyId).toBe('long');
             expect(again).toBe(long);
             expect(credentialRequests()).toBe(2);
+        });
+
+        it('logs why and until when new credentials were fetched', async () => {
+            const auth = await signIn();
+            replies.push(identity, credentialsFor(10 * MINUTE, 'short'), credentialsFor(60 * MINUTE, 'long'));
+
+            await auth.getCredentials(5 * MINUTE);
+            await auth.getCredentials(5 * MINUTE);
+            await auth.getCredentials(15 * MINUTE);
+
+            const lines = loggedLines().filter((line) => line.includes('AWS credentials'));
+            expect(lines).toHaveLength(2);
+            expect(lines[0]).toMatch(/^\[Auth\] Fetched new AWS credentials, valid until \d\d:\d\d:\d\d \(reason: none cached\)$/);
+            expect(lines[1]).toMatch(/\(reason: the cached ones expire in \d+ min, less than the 15 min needed\)$/);
+        });
+
+        it('logs a failed fetch of credentials', async () => {
+            const auth = await signIn();
+            replies.push(identity, { status: 400, body: { __type: 'InternalErrorException', message: 'Try again' } });
+
+            await expect(auth.getCredentials()).rejects.toThrow();
+
+            expect(loggedLines()).toContainEqual(expect.stringMatching(/^\[Auth\] Fetching new AWS credentials failed: .*Try again/));
         });
 
         it('fetches credentials once for calls that overlap', async () => {

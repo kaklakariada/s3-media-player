@@ -97,6 +97,7 @@ src/
   player-bar.ts   — PlayerBar: playback controls and notices
   player-state.ts — player state in localStorage
   dom.ts          — DOM and formatting helpers
+  log.ts          — console messages with a prefix per part, e.g. [Auth]
   main.ts         — entry point; wires services together and mounts App
   style.css       — dark-theme CSS with custom properties
 ```

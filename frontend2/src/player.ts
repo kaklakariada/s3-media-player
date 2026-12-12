@@ -1,4 +1,5 @@
 import { SessionExpiredError } from './auth';
+import { clockTime, createLog, describeDuration } from './log';
 import { S3Browser } from './s3';
 
 /** How long to wait for the audio element to load a track. */
@@ -12,6 +13,8 @@ const REFRESH_BEFORE_EXPIRY_MS = 5 * 60 * 1000;
 
 /** Shortest wait before a refresh, so that short-lived URLs cannot cause a refresh loop. */
 const MIN_REFRESH_DELAY_MS = 5000;
+
+const log = createLog('AudioPlayer');
 
 /** Wait before a failed URL refresh is tried again. */
 const REFRESH_RETRY_DELAY_MS = 30_000;
@@ -88,7 +91,7 @@ export class AudioPlayer {
 
     /** Loads and starts playing the S3 object at `key`. */
     async play(key: string): Promise<void> {
-        await this.loadTrack(key, 0, true);
+        await this.loadTrack(key, 0, true, 'new track');
     }
 
     /**
@@ -98,7 +101,7 @@ export class AudioPlayer {
      * the track was not restored. Then it is not an error either.
      */
     async restore(key: string, atSeconds: number, autoplay: boolean): Promise<boolean> {
-        return this.loadTrack(key, atSeconds, autoplay);
+        return this.loadTrack(key, atSeconds, autoplay, 'restore');
     }
 
     pause(): void {
@@ -182,7 +185,7 @@ export class AudioPlayer {
     }
 
     /** Resolves to false if a newer load or stop() made this one stale. */
-    private async loadTrack(key: string, atSeconds: number, autoplay: boolean): Promise<boolean> {
+    private async loadTrack(key: string, atSeconds: number, autoplay: boolean, reason: string): Promise<boolean> {
         const generation = this.startGeneration();
         this.loading = true;
         this.currentKey = key;
@@ -192,6 +195,7 @@ export class AudioPlayer {
         try {
             const { url, expiresAt } = await this.s3.presignUrl(key);
             if (generation !== this.generation) return false;
+            logSignedUrl(key, expiresAt, reason);
 
             return await this.loadUrl(url, expiresAt, atSeconds, autoplay, generation);
         } catch (err) {
@@ -262,17 +266,17 @@ export class AudioPlayer {
         // Refresh early, but at most halfway through a short-lived URL
         const margin = Math.min(REFRESH_BEFORE_EXPIRY_MS, msLeft / 2);
         const msUntilRefresh = Math.max(msLeft - margin, MIN_REFRESH_DELAY_MS);
-        this.refreshTimer = setTimeout(() => void this.refreshUrl(), msUntilRefresh);
+        this.refreshTimer = setTimeout(() => void this.refreshUrl('scheduled refresh'), msUntilRefresh);
+        log.info(`Will refresh the URL for ${this.currentKey} at ${clockTime(Date.now() + msUntilRefresh)} (in ${describeDuration(msUntilRefresh)})`);
     }
 
-    private async refreshUrl(): Promise<void> {
+    /** `reason` is for the log: why a new URL is needed. */
+    private async refreshUrl(reason: string): Promise<void> {
         this.refreshTimer = null;
         const key = this.currentKey;
         if (!key) return;
         const generation = this.startGeneration();
         this.loading = true;
-
-        console.log('[AudioPlayer] Refreshing presigned URL for', key);
 
         const wasPlaying = this.isPlaying;
         const savedTime = this.audio.currentTime;
@@ -280,6 +284,7 @@ export class AudioPlayer {
         try {
             const { url: newUrl, expiresAt } = await this.s3.presignUrl(key);
             if (generation !== this.generation) return;
+            logSignedUrl(key, expiresAt, reason);
 
             // Swap URL while preserving playback position.
             // The browser will briefly buffer before resuming.
@@ -287,14 +292,18 @@ export class AudioPlayer {
         } catch (err) {
             if (generation !== this.generation) return;
             this.loading = false;
-            console.error('[AudioPlayer] URL refresh failed', err);
             this.refreshFailures++;
+            const problem = err instanceof Error ? err.message : String(err);
             if (err instanceof SessionExpiredError) {
+                log.warn(`Refreshing the URL for ${key} failed, the session has expired`);
                 this.onSessionExpired?.();
             } else if (this.refreshFailures >= MAX_REFRESH_FAILURES) {
+                log.warn(`Refreshing the URL for ${key} failed ${this.refreshFailures} times in a row, giving up: ${problem}`);
                 this.onError?.(err instanceof Error ? err : new Error(String(err)));
             } else {
-                this.refreshTimer = setTimeout(() => void this.refreshUrl(), REFRESH_RETRY_DELAY_MS);
+                const retry = `retry ${this.refreshFailures} of ${MAX_REFRESH_FAILURES - 1}`;
+                log.warn(`Refreshing the URL for ${key} failed (${problem}), ${retry} in ${describeDuration(REFRESH_RETRY_DELAY_MS)}`);
+                this.refreshTimer = setTimeout(() => void this.refreshUrl(retry), REFRESH_RETRY_DELAY_MS);
             }
         }
     }
@@ -319,7 +328,7 @@ export class AudioPlayer {
         }
         this.errorRecoveries++;
         this.recoveryPosition = this.audio.currentTime;
-        void this.refreshUrl();
+        void this.refreshUrl(`recovery from a playback error (${this.errorRecoveries} of ${MAX_ERROR_RECOVERIES})`);
     }
 
     private cancelRefreshTimer(): void {
@@ -328,6 +337,11 @@ export class AudioPlayer {
             this.refreshTimer = null;
         }
     }
+}
+
+/** Logs the key, never the URL: it contains the signature. */
+function logSignedUrl(key: string, expiresAt: number, reason: string): void {
+    log.info(`Signed a URL for ${key}, valid until ${clockTime(expiresAt)} (reason: ${reason})`);
 }
 
 export function clampVolume(level: number): number {

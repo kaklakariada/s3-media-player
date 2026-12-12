@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SessionExpiredError } from './auth';
 import { AudioPlayer, clampVolume } from './player';
 import { AUDIO_URL, FakeS3Browser } from './test/fakes';
+import { loggedLines } from './test/logs';
 
 describe('clampVolume', () => {
     it('clamps values below range to 0', () => {
@@ -294,6 +295,87 @@ describe('AudioPlayer', () => {
             });
         });
 
+        describe('log messages', () => {
+            const urlLines = () => loggedLines().filter((line) => line.startsWith('[AudioPlayer]'));
+
+            it('logs a new URL with its key, expiry and reason, and when the next refresh is due', async () => {
+                s3.lifetimeMs = 20 * 60_000;
+
+                await player.play(KEY);
+
+                expect(urlLines()).toEqual([
+                    expect.stringMatching(/^\[AudioPlayer\] Signed a URL for music\/track\.mp3, valid until \d\d:\d\d:\d\d \(reason: new track\)$/),
+                    expect.stringMatching(/^\[AudioPlayer\] Will refresh the URL for music\/track\.mp3 at \d\d:\d\d:\d\d \(in 15 min\)$/),
+                ]);
+            });
+
+            it('logs the reason of a restore', async () => {
+                await player.restore(KEY, 1, false);
+
+                expect(urlLines()[0]).toMatch(/\(reason: restore\)$/);
+            });
+
+            it('logs a scheduled refresh', async () => {
+                s3.lifetimeMs = 20 * 60_000;
+                vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+                try {
+                    await player.play(KEY);
+
+                    await vi.advanceTimersByTimeAsync(15 * 60_000 + 1000);
+
+                    await expect.poll(() => urlLines().filter((line) => line.includes('(reason: scheduled refresh)'))).toHaveLength(1);
+                } finally {
+                    vi.useRealTimers();
+                }
+            });
+
+            it('logs the retries of a failed refresh, and giving up', async () => {
+                s3.lifetimeMs = 20 * 60_000;
+                let calls = 0;
+                const presign = s3.presign;
+                s3.presign = (key) => (++calls > 1 ? Promise.reject(new Error('Network down')) : presign(key));
+                player.onError = () => {};
+                vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+                try {
+                    await player.play(KEY);
+
+                    await vi.advanceTimersByTimeAsync(15 * 60_000 + 1000);
+                    await vi.advanceTimersByTimeAsync(10 * 30_000);
+
+                    const lines = urlLines().join('\n');
+                    expect(lines).toContain('Refreshing the URL for music/track.mp3 failed (Network down), retry 1 of 2 in 30 s');
+                    expect(lines).toContain('Refreshing the URL for music/track.mp3 failed (Network down), retry 2 of 2 in 30 s');
+                    expect(lines).toContain('failed 3 times in a row, giving up: Network down');
+                } finally {
+                    vi.useRealTimers();
+                }
+            });
+
+            it('logs that the session has expired', async () => {
+                s3.lifetimeMs = 20 * 60_000;
+                let calls = 0;
+                const presign = s3.presign;
+                s3.presign = (key) => (++calls > 1 ? Promise.reject(new SessionExpiredError()) : presign(key));
+                vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+                try {
+                    await player.play(KEY);
+
+                    await vi.advanceTimersByTimeAsync(15 * 60_000 + 1000);
+
+                    expect(urlLines()).toContain('[AudioPlayer] Refreshing the URL for music/track.mp3 failed, the session has expired');
+                } finally {
+                    vi.useRealTimers();
+                }
+            });
+
+            it('never logs the URL', async () => {
+                await player.play(KEY);
+                await player.restore(KEY, 1, false);
+
+                expect(loggedLines().join('\n')).not.toContain(AUDIO_URL);
+            });
+        });
+
         it('does not refresh in a loop when the URL is about to expire', async () => {
             s3.lifetimeMs = 1000;
             const presigns = countPresigns();
@@ -332,6 +414,14 @@ describe('AudioPlayer', () => {
             await expect.poll(() => presigns).toBe(expectedPresigns);
             await expect.poll(() => player.isLoading).toBe(false);
         }
+
+        it('logs the recovery from a playback error', async () => {
+            await player.restore(KEY, 1, false);
+
+            await failAndWaitForRecovery(2);
+
+            expect(loggedLines()).toContainEqual(expect.stringMatching(/\(reason: recovery from a playback error \(1 of 2\)\)$/));
+        });
 
         it('replaces the URL and continues at the same position', async () => {
             await player.restore(KEY, 1, false);

@@ -8,6 +8,7 @@ export default defineConfig({
         outDir: 'build',
     },
     test: {
+        setupFiles: ['src/test/setup.ts'],
         // Tests run in real browsers, see README.md
         browser: {
             enabled: true,
