@@ -3,12 +3,12 @@ import * as cdk from 'aws-cdk-lib';
 import Infrastructure = require('../lib/infrastructure-stack');
 
 function synthesize(): Template {
-  const app = new cdk.App();
+  const app = new cdk.App({ context: { '@aws-cdk/core:validateAgainstDefaultRules': true } });
   const stack = new Infrastructure.InfrastructureStack(app, 'MyTestStack', {
-    domain: "domain",
-    hostedZoneName: "hostedZone",
+    domain: "media.example.com",
+    hostedZoneName: "example.com",
     sslCertificateArn: "arn:aws:acm:us-east-1:000000000000:certificate/test",
-    contactEmailAddress: "email",
+    contactEmailAddress: "admin@example.com",
     mediaBucket: "bucket"
   });
   return Template.fromStack(stack);
