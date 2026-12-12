@@ -87,13 +87,18 @@ Open `https://<your domain>/v2/index.html`. The URL must include `index.html`, b
 
 ```
 src/
-  config.ts   — reads frontend-config.ts, exports typed AppConfig
-  auth.ts     — AuthService: login, logout, session restore, credential provider
-  s3.ts       — S3Browser: list(), presignUrl()
-  player.ts   — AudioPlayer: play-by-key, pause, resume, stop, URL refresh
-  app.ts      — App: full DOM-based UI (login view, browser view, player bar)
-  main.ts     — entry point; wires services together and mounts App
-  style.css   — dark-theme CSS with custom properties
+  config.ts       — reads frontend-config.ts, exports typed AppConfig
+  auth.ts         — AuthService: login, logout, session restore, credential provider
+  s3.ts           — S3Browser: list(), presignUrl()
+  player.ts       — AudioPlayer: play-by-key, pause, resume, stop, URL refresh
+  app.ts          — App: switches views, navigation, playback queue, state restore
+  login-view.ts   — sign-in and new password forms
+  browser-view.ts — top bar, breadcrumb and file list
+  player-bar.ts   — PlayerBar: playback controls and notices
+  player-state.ts — player state in localStorage
+  dom.ts          — DOM and formatting helpers
+  main.ts         — entry point; wires services together and mounts App
+  style.css       — dark-theme CSS with custom properties
 ```
 
 ### Presigned URL refresh

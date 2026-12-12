@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { App, fmtTime } from './app';
+import { App } from './app';
+import { fmtTime } from './dom';
 import { SessionExpiredError } from './auth';
 import { AudioPlayer } from './player';
 import config from './config';

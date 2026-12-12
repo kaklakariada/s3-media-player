@@ -32,7 +32,7 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 | M6 | Failed login clears username | Low | S | | Fix | | Done |
 | M7 | Non-audio files shown as music (changed: shown, but not playable) | Low | S | | Fix | | Done |
 | M8 | No `Cache-Control` on deploy | Low | S | | Fix | | Done |
-| C1 | Split `app.ts` | Style | M | B5, B8 | Optional | | Open |
+| C1 | Split `app.ts` | Style | M | B5, B8 | Optional | | Done |
 | C2 | File list rebuilt on play/pause | Style | S | | Fix | | Done |
 | C3 | Not usable by keyboard | Medium | S | | Fix | | Done |
 | C4 | Leftover code | Style | S | | Optional | | Open |
@@ -72,7 +72,8 @@ Last checked: 2026-12-10 against branch `fix-frontend2`. Status values: Open, In
 - **S5 Done, except the manual check.** The minimum password length is 12 instead of 6, the other rules are unchanged. Still to check after deploying the stack: a short password is rejected.
 - **S7 In progress.** The root `README.md` lists the app's domain, `http://localhost:5173` and `http://localhost:3000` as allowed origins instead of `*`. The XML example is removed, so the origins are listed only once. The media bucket still allows `*` (checked on 2026-12-10). Still to do: apply the configuration to the bucket, then check listing and playback from the deployed app and from local development.
 - **S6 Skipped** for now.
-- **Next:** cleanup C1, C4-C6, T2.
+- **C1 Done.** `app.ts` keeps the view switching, navigation, queue and state restore. The rest moved to `login-view.ts`, `browser-view.ts`, `player-bar.ts` (`PlayerBar`, including seeking and notices), `player-state.ts` (storage) and `dom.ts`. No behavior change intended. The tests only changed the import of `fmtTime`. `frontend2/README.md` lists the new files.
+- **Next:** cleanup C4-C6, T2.
 
 ## Order of work
 
