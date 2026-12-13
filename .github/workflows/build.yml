@@ -70,6 +70,14 @@ jobs:
     - name: Install test browsers for frontend2
       run: cd frontend2 && npx playwright install --with-deps chromium firefox
 
+    # The runner has no sound card. Without an audio output, Firefox cannot
+    # play audio (OnMediaSinkAudioError). PulseAudio creates a null sink.
+    - name: Provide an audio output for Firefox
+      run: |
+        sudo apt-get install -y --no-install-recommends pulseaudio
+        pulseaudio --start --exit-idle-time=-1
+        pactl info
+
     - name: Test frontend2 in Chromium with coverage
       run: cd frontend2 && npm run test:coverage
 

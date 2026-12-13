@@ -22,22 +22,26 @@ describe('InfrastructureStack', () => {
   });
 
   test('applies the password policy', () => {
-    expect(() => template.hasResourceProperties('AWS::Cognito::UserPool', {
-      Policies: {
-        PasswordPolicy: {
-          MinimumLength: 12,
-          RequireLowercase: true,
-          RequireNumbers: false,
-          RequireSymbols: true,
-          RequireUppercase: true
+    const userPools = template.findResources('AWS::Cognito::UserPool', {
+      Properties: {
+        Policies: {
+          PasswordPolicy: {
+            MinimumLength: 12,
+            RequireLowercase: true,
+            RequireNumbers: false,
+            RequireSymbols: true,
+            RequireUppercase: true
+          }
         }
       }
-    })).not.toThrow();
+    });
+    expect(Object.keys(userPools)).toHaveLength(1);
   });
 
   test('revokes refresh tokens on sign-out', () => {
-    expect(() => template.hasResourceProperties('AWS::Cognito::UserPoolClient', {
-      EnableTokenRevocation: true
-    })).not.toThrow();
+    const clients = template.findResources('AWS::Cognito::UserPoolClient', {
+      Properties: { EnableTokenRevocation: true }
+    });
+    expect(Object.keys(clients)).toHaveLength(1);
   });
 });
