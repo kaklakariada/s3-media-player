@@ -87,10 +87,6 @@ jobs:
     - name: Build frontend2
       run: cd frontend2 && npm run build
 
-    - name: Test frontend
-      if: ${{ false }}
-      run: cd frontend && npm run test
-
     - name: SonarCloud Scan
       uses: SonarSource/sonarqube-scan-action@v8
       env:

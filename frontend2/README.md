@@ -1,6 +1,6 @@
 # frontend2 — S3 Media Player (minimal rewrite)
 
-Vanilla TypeScript SPA built with [Vite](https://vitejs.dev/). No UI framework. Replaces the Create-React-App / Amplify / Material-UI v1 frontend.
+Vanilla TypeScript SPA built with [Vite](https://vitejs.dev/). No UI framework.
 
 ## Dependencies
 
@@ -60,7 +60,7 @@ Coverage is collected in Chromium only, because the `v8` coverage provider does 
 
 ## Deployment
 
-The app is deployed to the `v2/` folder of the static website bucket, next to the old frontend in the bucket root.
+The app is deployed to the static website bucket root.
 
 Create `deploy/deploy-config.js` with the CDK outputs:
 
@@ -74,12 +74,12 @@ export const CONFIG = {
 Then run:
 
 ```bash
-npm run deploy       # build + upload to v2/ + invalidate the CloudFront cache for /v2/*
+npm run deploy       # build + upload to the bucket root + invalidate the CloudFront cache
 ```
 
 The files in `assets/` have a content hash in their name, so they are uploaded with `Cache-Control: public, max-age=31536000, immutable`. All other files, e.g. `index.html`, are uploaded with `Cache-Control: no-cache`.
 
-Open `https://<your domain>/v2/index.html`. The URL must include `index.html`, because CloudFront only applies the default root object to the bucket root.
+Open `https://<your domain>/`.
 
 ## Architecture
 
