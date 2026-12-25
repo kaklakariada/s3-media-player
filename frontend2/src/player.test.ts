@@ -4,6 +4,12 @@ import { AudioPlayer } from './player';
 import { AUDIO_URL, FakeS3Browser } from './test/fakes';
 import { loggedLines } from './test/logs';
 
+/**
+ * Time that a browser may need until the audio clock runs, which a few tests
+ * wait for. On a CI runner the audio output is a virtual one and starts late.
+ */
+const CLOCK_TIMEOUT = { timeout: 10_000 };
+
 describe('AudioPlayer volume', () => {
     const volumeAfterSetting = (level: number) => {
         const player = new AudioPlayer(new FakeS3Browser().asS3Browser());
@@ -47,7 +53,7 @@ describe('AudioPlayer', () => {
         expect(player.currentTrackKey).toBe(KEY);
         expect(player.isPlaying).toBe(true);
         expect(player.duration).toBeCloseTo(2, 0);
-        await expect.poll(() => player.currentTime).toBeGreaterThan(0);
+        await expect.poll(() => player.currentTime, CLOCK_TIMEOUT).toBeGreaterThan(0);
     });
 
     it('reports a duration of 0 until a track is loaded', async () => {
@@ -98,7 +104,7 @@ describe('AudioPlayer', () => {
 
         await player.restore(KEY, 1.8, true);
 
-        await expect.poll(() => onEnded.mock.calls.length).toBe(1);
+        await expect.poll(() => onEnded.mock.calls.length, CLOCK_TIMEOUT).toBe(1);
     });
 
     it('forgets the track when stopped', async () => {
