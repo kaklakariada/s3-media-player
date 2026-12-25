@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "lint": "eslint . --ext .ts",
+    "lint": "eslint .",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage --project=chromium",
     "test:firefox": "vitest run --project=firefox",
@@ -20,7 +20,7 @@
     "@aws-sdk/client-s3": "^3.1185.0",
     "@aws-sdk/credential-provider-cognito-identity": "^3.972.86",
     "@aws-sdk/s3-request-presigner": "^3.1185.0",
-    "amazon-cognito-identity-js": "^6.3.22"
+    "aws-amplify": "^6.22.2"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

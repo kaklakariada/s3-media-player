@@ -53,27 +53,19 @@ export const CONFIG: InfrastructureConfig = {
 
 #### Setup bucket CORS configuration
 
-Add the following CORS configuration to `my-media-bucket`:
+The web app reads the media bucket from the browser, so the bucket needs a CORS configuration that allows the origins of the app:
 
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<CORSConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
-    <CORSRule>
-        <AllowedOrigin>*</AllowedOrigin>
-        <AllowedMethod>GET</AllowedMethod>
-        <AllowedHeader>*</AllowedHeader>
-        <MaxAgeSeconds>3000</MaxAgeSeconds>
-    </CORSRule>
-</CORSConfiguration>
-```
+* `https://media.example.com`: the deployed app, use your `domain`
+* `http://localhost:5173`: local development of `frontend2`
+* `http://localhost:3000`: local development of `frontend`
 
-You can do this by executing the following command:
+Remove the origins that you don't need. Then apply the configuration with the following command. It replaces any existing CORS configuration of the bucket.
 
 ```sh
 aws s3api put-bucket-cors --bucket my-media-bucket --cors-configuration '{
   "CORSRules": [
     {
-      "AllowedOrigins": ["*"],
+      "AllowedOrigins": ["https://media.example.com", "http://localhost:5173", "http://localhost:3000"],
       "AllowedHeaders": ["*"],
       "AllowedMethods": ["GET"],
       "MaxAgeSeconds": 3000
@@ -123,6 +115,43 @@ cd frontend
 npm run deploy
 ```
 
+### Configure and deploy frontend2 (optional)
+
+`frontend2` is a minimal rewrite without React and Amplify UI. It is deployed to the folder `v2/` of the same static website bucket, next to the frontend above, so both can be used in parallel.
+
+Create file `frontend2/src/frontend-config.ts` with the same values as `frontend/src/frontend-config.ts`:
+
+```typescript
+import { FrontendConfig } from "./environment";
+
+export const CONFIG: FrontendConfig = {
+    region: "eu-west-1",
+    cognitoIdentityPoolId: "eu-west-1:xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
+    cognitoUserPoolId: "eu-west-1_xxxxxxxxx",
+    cognitoUserPoolWebClientId: "xxxxxxxxxxxxxxxxxxxxxxxxxx",
+    mediaBucket: "my-media-bucket"
+};
+```
+
+Create file `frontend2/deploy/deploy-config.js`. Unlike the one of `frontend`, it is an ES module:
+
+```javascript
+export const CONFIG = {
+    staticWebsiteBucket: 'media-staticcontentbucketxxxxxxxxxxxxxxxxxxxxxx',
+    cloudfrontDistributionId: 'XXXXXXXXXXXXXX'
+}
+```
+
+Then deploy it and open `https://<your domain>/v2/index.html`. The URL must include `index.html`:
+
+```sh
+cd frontend2
+npm install
+npm run deploy
+```
+
+The media bucket needs the CORS configuration from above, with the domain of the app as an allowed origin.
+
 ### Configure backend
 
 #### Create Cognito users
@@ -144,8 +173,9 @@ npm start
 
 ```sh
 cd frontend2
+npx playwright install chromium firefox   # browsers for the tests, once per machine
 npm run dev      # Vite dev server at http://localhost:5173
-npm test         # run unit tests
+npm test         # run the tests in Chromium and Firefox
 npm run build    # lint + type-check + production build
 ```
 

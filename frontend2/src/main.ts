@@ -9,4 +9,6 @@ const s3 = new S3Browser(auth);
 const player = new AudioPlayer(s3);
 const app = new App(auth, s3, player);
 
-app.mount(document.getElementById('app')!);
+const root = document.getElementById('app');
+if (!root) throw new Error('index.html has no element with the id "app"');
+app.mount(root);

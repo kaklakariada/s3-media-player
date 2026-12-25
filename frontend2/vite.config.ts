@@ -4,13 +4,11 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
     // Relative asset URLs, so the app also works when served from a subfolder
     base: './',
-    define: {
-        global: 'globalThis',
-    },
     build: {
         outDir: 'build',
     },
     test: {
+        setupFiles: ['src/test/setup.ts'],
         // Tests run in real browsers, see README.md
         browser: {
             enabled: true,
