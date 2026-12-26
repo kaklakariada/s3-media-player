@@ -6,6 +6,7 @@ import { SessionExpiredError } from './auth';
 import { AudioPlayer } from './player';
 import config from './config';
 import { AUDIO_URL, FakeAuthService, FakeS3Browser, fileItem, folderItem } from './test/fakes';
+import { THEME_STORAGE_KEY } from './theme';
 
 describe('fmtTime', () => {
     it('formats invalid values as 0:00', () => {
@@ -39,6 +40,7 @@ describe('App', () => {
         });
         document.body.replaceChildren();
         localStorage.clear();
+        delete document.documentElement.dataset.theme;
         vi.restoreAllMocks();
     });
 
@@ -57,6 +59,22 @@ describe('App', () => {
         const root = mountApp(new FakeAuthService(), new FakeS3Browser());
 
         await expect.poll(() => root.querySelector('#login-form')).not.toBeNull();
+    });
+
+    it('switches and stores the selected theme', async () => {
+        localStorage.setItem(THEME_STORAGE_KEY, 'dark');
+        const root = mountApp(new FakeAuthService(), new FakeS3Browser());
+        await expect.poll(() => root.querySelector('#login-form')).not.toBeNull();
+
+        const toggle = root.querySelector('.theme-toggle') as HTMLButtonElement;
+        expect(document.documentElement.dataset.theme).toBe('dark');
+        expect(toggle.textContent).toBe('Light');
+
+        toggle.click();
+
+        expect(document.documentElement.dataset.theme).toBe('light');
+        expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
+        expect(toggle.textContent).toBe('Dark');
     });
 
     it('shows a loading message while restoring the session', async () => {
