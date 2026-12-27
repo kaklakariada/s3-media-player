@@ -7,6 +7,7 @@ import { AudioPlayer } from './player';
 import { PlayerBar } from './player-bar';
 import { readPlayerState, savePlayerState, writePlayerState } from './player-state';
 import { basename, parentPrefix, S3Browser, S3Item } from './s3';
+import { applyTheme, setTheme, storedTheme, Theme } from './theme';
 
 type View = 'loading' | 'restoreError' | 'login' | 'newPassword' | 'browser';
 
@@ -22,6 +23,7 @@ export class App {
     private root!: HTMLElement;
     private mainEl!: HTMLElement;
     private playerBar!: PlayerBar;
+    private themeToggle!: HTMLButtonElement;
 
     private view: View = 'loading';
     private browserState: BrowserState = { prefix: '', items: [], loading: false, error: null };
@@ -47,6 +49,19 @@ export class App {
 
     mount(root: HTMLElement): void {
         this.root = root;
+
+        this.themeToggle = el('button', {
+            type: 'button',
+            class: 'theme-toggle',
+            'aria-label': 'Switch to dark theme',
+        });
+        this.themeToggle.addEventListener('click', () => {
+            const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+            setTheme(next);
+            this.updateThemeToggle(next);
+        });
+        this.root.appendChild(this.themeToggle);
+        this.applyTheme(storedTheme());
 
         this.mainEl = document.createElement('div');
         this.mainEl.id = 'main';
@@ -78,6 +93,18 @@ export class App {
         };
 
         void this.init();
+    }
+
+    private applyTheme(theme: Theme): void {
+        applyTheme(theme);
+        this.updateThemeToggle(theme);
+    }
+
+    private updateThemeToggle(theme: Theme): void {
+        const dark = theme === 'dark';
+        this.themeToggle.textContent = dark ? 'Light' : 'Dark';
+        this.themeToggle.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
+        this.themeToggle.setAttribute('aria-pressed', dark ? 'true' : 'false');
     }
 
     // -------------------------------------------------------------------------
