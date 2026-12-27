@@ -1,4 +1,4 @@
-# frontend2 — S3 Media Player (minimal rewrite)
+# frontend — S3 Media Player (minimal rewrite)
 
 Vanilla TypeScript SPA built with [Vite](https://vitejs.dev/). No UI framework.
 
