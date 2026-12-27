@@ -292,6 +292,29 @@ describe('AudioPlayer', () => {
                 }
             });
 
+            it('continues at the same position when a retry succeeds after the new URL failed to load', async () => {
+                s3.lifetimeMs = 20 * 60_000;
+                let calls = 0;
+                s3.presign = async () => (++calls === 2 ? `${AUDIO_URL}-missing.mp3` : AUDIO_URL);
+                vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+                try {
+                    await player.restore(KEY, 1, true);
+
+                    await vi.advanceTimersByTimeAsync(FIRST_REFRESH_MS);
+                    await expect.poll(() => loggedLines().join('\n')).toContain('retry 1 of 2');
+                    // The position of the failed load must not be saved
+                    expect(player.isLoading).toBe(true);
+                    await vi.advanceTimersByTimeAsync(30_000);
+                    await expect.poll(() => player.isLoading).toBe(false);
+
+                    expect(calls).toBe(3);
+                    expect(player.currentTime).toBeGreaterThan(0.9);
+                    expect(player.isPlaying).toBe(true);
+                } finally {
+                    vi.useRealTimers();
+                }
+            });
+
             it('reports an expired session at once, without retrying', async () => {
                 s3.lifetimeMs = 20 * 60_000;
                 const presigns = failAfterFirstPresign(new SessionExpiredError());
