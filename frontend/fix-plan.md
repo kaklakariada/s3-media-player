@@ -1,6 +1,6 @@
-# frontend2 fix plan
+# frontend fix plan
 
-Based on the review of `frontend2` (branch `migrate-to-new-frontend`). Mark each item in the **Decision** column with `fix` or `skip`.
+Based on the review of `frontend` (branch `migrate-to-new-frontend`). Mark each item in the **Decision** column with `fix` or `skip`.
 
 Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are rough estimates.
 
@@ -56,7 +56,7 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 
 ## Progress
 
-Last checked: 2026-12-10 against branch `fix-frontend2`. Status values: Open, In progress, Done, Skipped.
+Last checked: 2026-12-10 against branch `fix-frontend`. Status values: Open, In progress, Done, Skipped.
 
 - **T1 Done.** Vitest browser mode with Playwright (Chromium and Firefox), real `<audio>` element with `src/test/silence.mp3`, fake `AuthService`/`S3Browser` in `src/test/fakes.ts`, autoplay flags set, coverage on Chromium only, CI installs both browsers. `npx vitest run` passes (58 tests, 2 expected failures). Not verified: whether the fake `presignUrl` can be delayed, which B3 needs.
 - **B1 Done.** `AuthService.login()` returns `newPasswordRequired`, `completeNewPassword()` is implemented, `app.ts` has a `newPassword` view with confirmation field, policy errors, retry and back to login. Other challenges and required attributes throw a clear error. Covered by tests in `auth.test.ts` and `app.test.ts`. Auth now uses aws-amplify v6 (`ee4a69e`), so the wording of B1, B2, S1 and S2 refers to the old `amazon-cognito-identity-js` code. S1 appears to be partly done, because `logout()` calls Amplify `signOut()`, which revokes the refresh token, but `enableTokenRevocation` in the infrastructure is not checked yet.
@@ -81,12 +81,12 @@ Last checked: 2026-12-10 against branch `fix-frontend2`. Status values: Open, In
 - **S3 Done.** Signing out on purpose clears the saved track and position, and keeps the volume. An expired session keeps the state. Tests in `app.test.ts`. The App tests now stop their players after each test, because a running player saved its state into the next test.
 - **T3 Done.** The test that matched any stack is replaced by assertions for the password policy and token revocation. There are no response headers yet, so S4 must add that assertion.
 - **M8 Done, except the manual check.** `deploy.js` uploads `assets/` with a max-age of one year and `immutable`, then all other files with `no-cache`. It uses `aws s3 cp` instead of `sync`, so every deployment sets the headers. Checked with a stub `aws` command only. Still to check: the response headers after a deployment.
-- **S4 Postponed** until `frontend2` is deployed to the bucket root. A trial implementation for `v2/*` was reverted, see the notes under S4.
+- **S4 Postponed** until `frontend` is deployed to the bucket root. A trial implementation for `v2/*` was reverted, see the notes under S4.
 - **S5 Done, except the manual check.** The minimum password length is 12 instead of 6, the other rules are unchanged. Still to check after deploying the stack: a short password is rejected.
 - **S7 In progress.** The root `README.md` lists the app's domain, `http://localhost:5173` and `http://localhost:3000` as allowed origins instead of `*`. The XML example is removed, so the origins are listed only once. The media bucket still allows `*` (checked on 2026-12-10). Still to do: apply the configuration to the bucket, then check listing and playback from the deployed app and from local development.
 - **S6 Skipped** for now.
-- **C1 Done.** `app.ts` keeps the view switching, navigation, queue and state restore. The rest moved to `login-view.ts`, `browser-view.ts`, `player-bar.ts` (`PlayerBar`, including seeking and notices), `player-state.ts` (storage) and `dom.ts`. No behavior change intended. The tests only changed the import of `fmtTime`. `frontend2/README.md` lists the new files.
-- **Second review (2026-12-12), all Open.** B9-B12, M9-M11, S8, S9, C7-C9 come from a code review of `frontend2/src`, `deploy/` and the config files. Lint and typecheck passed at that point. Tests were not run. C4 and C5 were extended, see the table.
+- **C1 Done.** `app.ts` keeps the view switching, navigation, queue and state restore. The rest moved to `login-view.ts`, `browser-view.ts`, `player-bar.ts` (`PlayerBar`, including seeking and notices), `player-state.ts` (storage) and `dom.ts`. No behavior change intended. The tests only changed the import of `fmtTime`. `frontend/README.md` lists the new files.
+- **Second review (2026-12-12), all Open.** B9-B12, M9-M11, S8, S9, C7-C9 come from a code review of `frontend/src`, `deploy/` and the config files. Lint and typecheck passed at that point. Tests were not run. C4 and C5 were extended, see the table.
 - **B9 Done.** `AuthService.logout()` still rejects for its caller when `signOut()` fails, but the internal chain recovers, so the next `logout()` and `login()` run. `App` signs out through a helper that logs a failure instead of leaving an unhandled rejection. The new test in `auth.test.ts` makes the token removal throw once, and fails on the old code in both browsers. The app-level part has no test of its own.
 - **B10 Done.** A failed URL refresh is retried after 30 s, at most three times in a row. Then `AudioPlayer.onError` is called and `App` shows "Playback failed: …". A `SessionExpiredError` calls the new `onSessionExpired` at once without retrying, and `App` runs `expireSession()` (login form, saved track kept). The failure counter is reset by a new track and by a successful load. Tests in `player.test.ts` (retries, expired session) and `app.test.ts` (login form during playback) fail on the old code in both browsers.
 - **L1 Done.** `log.ts` has `createLog(prefix)` with `info` (`console.log`) and `warn`, and two helpers for times and durations. Messages:
@@ -103,7 +103,7 @@ Last checked: 2026-12-10 against branch `fix-frontend2`. Status values: Open, In
 - **S8 Done.** `AuthService` counts sign-outs. `getCredentials()` throws `SessionExpiredError` if the user signed out while it waited for the ID token or for the Identity Pool, so nobody gets the credentials of a signed-out user and nothing is cached for one. Calls that overlap share one running fetch, so the Identity Pool is asked once. A failed fetch is not remembered. Tests in `auth.test.ts` (overlapping calls, sign-out before and during the fetch) fail on the old code. Callers already ignore results of stale navigations and loads, so the error from a sign-out in between does not reach the user.
 - **C4 Done, by decision without merging the config files.** Removed the unused `seekTo()`. `clampVolume` is no longer exported, and its tests now go through `AudioPlayer.setVolume()`. `AudioPlayer.duration` returns 0 until the audio element knows the duration, instead of `NaN` (`?? 0` did nothing, because `NaN` is not nullish). Test in `player.test.ts` for the duration. `config.ts` and `environment.ts` are unchanged.
 - **C5 Done.** `eslint.config.mjs` enables the rule set `recommended-type-checked-only` of `typescript-eslint` for all `.ts` files, which includes `no-floating-promises` and `no-misused-promises`. The lint script is `eslint .` without `--ext .ts`. The app code had no findings, so none of the `void` promises are hidden failures. All 47 findings were in tests and fakes: 22 unnecessary `!` and `as` (fixed automatically, the typecheck is unchanged), two unsafe `any` values from `JSON.parse` (typed), and `require-await` and `unbound-method`, which are switched off for `*.test.ts` and `src/test/` only, because the fakes implement async interfaces without awaiting and tests patch prototypes with `vi.spyOn`. A throwaway file with a floating promise and an async event handler fails the lint with both rules.
-- **C6 Done, with S9.** `frontend2/README.md`: the sections on presigned URLs and credentials are rewritten for the current code (the old text named `URL_EXPIRES_SECONDS` in `player.ts` and an `S3Client` that calls `getCredentials()` as a provider, neither exists any more). New sections on the saved player state (S9: sign-out clears the track, an expired session keeps it on purpose) and the log messages. The dependency list, the file list and the sentence about `it.fails` tests (there are none) are corrected. The root `README.md` has the steps to configure and deploy `frontend2`, and the test browsers in its development section. Not checked: the README steps on a clean machine.
+- **C6 Done, with S9.** `frontend/README.md`: the sections on presigned URLs and credentials are rewritten for the current code (the old text named `URL_EXPIRES_SECONDS` in `player.ts` and an `S3Client` that calls `getCredentials()` as a provider, neither exists any more). New sections on the saved player state (S9: sign-out clears the track, an expired session keeps it on purpose) and the log messages. The dependency list, the file list and the sentence about `it.fails` tests (there are none) are corrected. The root `README.md` has the steps to configure and deploy `frontend`, and the test browsers in its development section. Not checked: the README steps on a clean machine.
 - **C7 Done.** `isAudioFile()` uses one regex, and `.mp3` or `music/.mp3` (hidden files) are not audio. The login forms use `errorMessage()`. The breadcrumb no longer sets `class=""` on the links; `el()` itself is unchanged, because empty attributes like `required=""` are correct. `main.ts` throws a clear error if `#app` is missing. The two UI calls and the notice of `restorePlayerState()` moved to `showRestored()`. Tests in `s3.test.ts` and `app.test.ts`.
 - **C8 Skipped** (decision). `build` and `deploy` do not run the tests.
 - **C9 Skipped** (decision).
@@ -204,7 +204,7 @@ Last checked: 2026-12-10 against branch `fix-frontend2`. Status values: Open, In
 - **Done when:** a second user does not see the first user's track.
 
 ### S4: No CSP or security headers
-**Postponed** until `frontend2` is deployed to the bucket root and replaces the old frontend. Then no separate `v2/*` behavior is needed, and the old frontend cannot break. Moving to the root is not part of this plan yet.
+**Postponed** until `frontend` is deployed to the bucket root and replaces the old frontend. Then no separate `v2/*` behavior is needed, and the old frontend cannot break. Moving to the root is not part of this plan yet.
 
 - `infrastructure/lib/static-content.ts`: add a `ResponseHeadersPolicy` with HSTS, `X-Content-Type-Options`, frame protection, referrer policy and CSP, and apply it to the default behavior.
 - Add assertions for the headers to the infrastructure tests.
@@ -257,7 +257,7 @@ Last checked: 2026-12-10 against branch `fix-frontend2`. Status values: Open, In
 
 ### S9: Saved track stays in `localStorage` after session expiry
 - This is on purpose (S3), so that the next sign-in resumes. Another user of the same browser can see the track key, though.
-- Document it in `frontend2/README.md`. No code change planned.
+- Document it in `frontend/README.md`. No code change planned.
 
 ### L1: Log messages when tokens, credentials and signed URLs are refreshed
 - Today only `AudioPlayer.refreshUrl()` logs ("Refreshing presigned URL for …"). Failures are logged by the player and the app, but successes and the other refreshes are not.
@@ -298,7 +298,7 @@ Last checked: 2026-12-10 against branch `fix-frontend2`. Status values: Open, In
 | C7 | `isAudioFile()`: replace the `includes('.')` guard with one regex, which also stops `.mp3` hidden files from counting. Use `errorMessage()` instead of `(err as Error).message` in `login-view.ts`. Do not set empty attributes such as `class=""` in `el()`. Check the element in `main.ts` instead of `getElementById('app')!`. Extract the repeated UI calls in `restorePlayerState()` into a helper. |
 | C8 | `package.json`: let `build` or `deploy` run the tests, so a deploy cannot ship with failing tests. |
 | C9 | `browser-view.ts` or `s3.ts`: sort the files with `localeCompare(…, undefined, { numeric: true })`, so `track2` comes before `track10`. |
-| C6 | `frontend2/README.md`: correct the class name and the credential caching description. Root `README.md`: add the `frontend2` configuration steps. |
+| C6 | `frontend/README.md`: correct the class name and the credential caching description. Root `README.md`: add the `frontend` configuration steps. |
 
 ## Quality
 
@@ -310,6 +310,6 @@ Last checked: 2026-12-10 against branch `fix-frontend2`. Status values: Open, In
 - Replace it with assertions for the password policy, token revocation and response headers.
 
 ## Checks for every change
-- `npm run test:coverage` and `npm run build` in `frontend2`. Tests run in real browsers (T1), which need `npx playwright install chromium firefox` once per machine.
+- `npm run test:coverage` and `npm run build` in `frontend`. Tests run in real browsers (T1), which need `npx playwright install chromium firefox` once per machine.
 - `npm run cdk synth` and `npm test` in `infrastructure` for infrastructure changes.
 - Manual check on the deployed `v2/` app for login, playback and restore. Infrastructure changes also need a check of the old frontend.

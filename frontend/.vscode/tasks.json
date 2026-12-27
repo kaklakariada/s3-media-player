@@ -2,7 +2,7 @@
 	"version": "2.0.0",
 	"tasks": [
 		{
-			"label": "frontend2 test",
+			"label": "frontend test",
 			"type": "shell",
 			"command": "npm",
 			"args": [

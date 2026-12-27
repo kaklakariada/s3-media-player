@@ -50,9 +50,9 @@ jobs:
     - name: Test infrastructure
       run: cd infrastructure && npm run test -- --coverage
 
-    - name: Configure frontend2
+    - name: Configure frontend
       run: |
-        cat > frontend2/src/frontend-config.ts << EOF
+        cat > frontend/src/frontend-config.ts << EOF
         import { FrontendConfig } from "./environment";
 
         export const CONFIG: FrontendConfig = {
@@ -64,11 +64,11 @@ jobs:
         };
         EOF
 
-    - name: Install frontend2 dependencies
-      run: cd frontend2 && npm ci --ignore-scripts
+    - name: Install frontend dependencies
+      run: cd frontend && npm ci --ignore-scripts
 
-    - name: Install test browsers for frontend2
-      run: cd frontend2 && npx playwright install --with-deps chromium firefox
+    - name: Install test browsers for frontend
+      run: cd frontend && npx playwright install --with-deps chromium firefox
 
     # The runner has no sound card. Without an audio output, Firefox cannot
     # play audio (OnMediaSinkAudioError). PulseAudio creates a null sink.
@@ -78,14 +78,14 @@ jobs:
         pulseaudio --start --exit-idle-time=-1
         pactl info
 
-    - name: Test frontend2 in Chromium with coverage
-      run: cd frontend2 && npm run test:coverage
+    - name: Test frontend in Chromium with coverage
+      run: cd frontend && npm run test:coverage
 
-    - name: Test frontend2 in Firefox
-      run: cd frontend2 && npm run test:firefox
+    - name: Test frontend in Firefox
+      run: cd frontend && npm run test:firefox
 
-    - name: Build frontend2
-      run: cd frontend2 && npm run build
+    - name: Build frontend
+      run: cd frontend && npm run build
 
     - name: SonarCloud Scan
       uses: SonarSource/sonarqube-scan-action@v8

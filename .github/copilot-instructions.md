@@ -8,7 +8,7 @@ Two independent workspaces:
 
 | Folder | Purpose |
 |--------|---------|
-| `frontend2/` | Vanilla TypeScript SPA (Vite, no UI framework), AWS SDK v3, TypeScript 7 (TypeScript 6 API for ESLint) |
+| `frontend/` | Vanilla TypeScript SPA (Vite, no UI framework), AWS SDK v3, TypeScript 7 (TypeScript 6 API for ESLint) |
 | `infrastructure/` | AWS CDK v2 stack (TypeScript): Cognito, CloudFront, S3 policy grants |
 
 ### Frontend layers
@@ -33,7 +33,7 @@ No framework, no state manager — vanilla DOM only. Services are plain classes 
 
 ## Build and Test
 
-### Frontend (`cd frontend2`)
+### Frontend (`cd frontend`)
 
 ```bash
 npm run dev        # Vite dev server at http://localhost:5173
@@ -60,11 +60,11 @@ npm run cdk -- diff     # preview changes
 These must be created before building/deploying:
 
 - **`infrastructure/infrastructure-config.ts`** — AWS account/region config. See [README.md](../README.md) for the template.
-- **`frontend2/src/frontend-config.ts`** — Copy from `frontend2/frontend-config.example.ts` and fill in CDK outputs. Deploy infrastructure first.
+- **`frontend/src/frontend-config.ts`** — Copy from `frontend/frontend-config.example.ts` and fill in CDK outputs. Deploy infrastructure first.
 
 ## Key conventions
 
 - **TypeScript strict mode** is on
 - Services are instantiated once in `main.ts`
-- **`frontend2`** uses AWS SDK v3 only — do not import from `aws-sdk` (v2)
-- **`frontend2` credential flow**: `CognitoAuth.getCredentials()` is passed as a dynamic provider to `S3Client`; the SDK calls it per request — do not cache credentials manually
+- **`frontend`** uses AWS SDK v3 only — do not import from `aws-sdk` (v2)
+- **`frontend` credential flow**: `CognitoAuth.getCredentials()` is passed as a dynamic provider to `S3Client`; the SDK calls it per request — do not cache credentials manually
