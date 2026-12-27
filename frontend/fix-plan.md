@@ -20,10 +20,10 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 | S1 | Sign-out keeps refresh token valid | Medium | S | | Fix | | Done |
 | S2 | S3 client keeps credentials after sign-out | Low | S | | Fix (cheap) | | Done |
 | S3 | Player state survives sign-out | Low | S | | Fix | | Done |
-| S4 | No CSP or security headers (postponed until deployed to the root) | Medium | M | Deployment to the root | Fix | | Open |
+| S4 | No CSP or security headers | Medium | M | Deployment to the root | Fix | | In progress |
 | S5 | Weak password policy | Medium | S | B1 | Fix | | Done |
 | S6 | MFA is off | Medium | L | B1 | Optional | | Skipped |
-| S7 | CORS allows any origin | Low | S | | Optional | | In progress |
+| S7 | CORS allows any origin | Low | S | Add media bucket to stack | Optional | | Postponed |
 | M1 | Seek bar can freeze | Low | S | | Fix | | Done |
 | M2 | Saved position gets overwritten | Low | S | B3 | Fix | | Done |
 | M3 | Unhandled `play()` rejection | Low | S | B3 | Fix | | Done |
@@ -56,7 +56,7 @@ Effort: **S** under 1 hour, **M** a few hours, **L** a day or more. These are ro
 
 ## Progress
 
-Last checked: 2026-12-10 against branch `fix-frontend`. Status values: Open, In progress, Done, Skipped.
+Last checked: 2026-12-27 against branch `improve-security`. Status values: Open, In progress, Done, Skipped.
 
 - **T1 Done.** Vitest browser mode with Playwright (Chromium and Firefox), real `<audio>` element with `src/test/silence.mp3`, fake `AuthService`/`S3Browser` in `src/test/fakes.ts`, autoplay flags set, coverage on Chromium only, CI installs both browsers. `npx vitest run` passes (58 tests, 2 expected failures). Not verified: whether the fake `presignUrl` can be delayed, which B3 needs.
 - **B1 Done.** `AuthService.login()` returns `newPasswordRequired`, `completeNewPassword()` is implemented, `app.ts` has a `newPassword` view with confirmation field, policy errors, retry and back to login. Other challenges and required attributes throw a clear error. Covered by tests in `auth.test.ts` and `app.test.ts`. Auth now uses aws-amplify v6 (`ee4a69e`), so the wording of B1, B2, S1 and S2 refers to the old `amazon-cognito-identity-js` code. S1 appears to be partly done, because `logout()` calls Amplify `signOut()`, which revokes the refresh token, but `enableTokenRevocation` in the infrastructure is not checked yet.
@@ -81,9 +81,9 @@ Last checked: 2026-12-10 against branch `fix-frontend`. Status values: Open, In 
 - **S3 Done.** Signing out on purpose clears the saved track and position, and keeps the volume. An expired session keeps the state. Tests in `app.test.ts`. The App tests now stop their players after each test, because a running player saved its state into the next test.
 - **T3 Done.** The test that matched any stack is replaced by assertions for the password policy and token revocation. There are no response headers yet, so S4 must add that assertion.
 - **M8 Done, except the manual check.** `deploy.js` uploads `assets/` with a max-age of one year and `immutable`, then all other files with `no-cache`. It uses `aws s3 cp` instead of `sync`, so every deployment sets the headers. Checked with a stub `aws` command only. Still to check: the response headers after a deployment.
-- **S4 Postponed** until `frontend` is deployed to the bucket root. A trial implementation for `v2/*` was reverted, see the notes under S4.
+- **S4 In progress.** The static-content CloudFront distribution now uses a response headers policy with CSP and the security headers. A deployed-browser check is still needed.
 - **S5 Done, except the manual check.** The minimum password length is 12 instead of 6, the other rules are unchanged. Still to check after deploying the stack: a short password is rejected.
-- **S7 In progress.** The root `README.md` lists the app's domain, `http://localhost:5173` and `http://localhost:3000` as allowed origins instead of `*`. The XML example is removed, so the origins are listed only once. The media bucket still allows `*` (checked on 2026-12-10). Still to do: apply the configuration to the bucket, then check listing and playback from the deployed app and from local development.
+- **S7 Postponed.** CORS remains manual until the media bucket is added to and owned by the infrastructure stack. Then `addCorsRule()` can configure it declaratively.
 - **S6 Skipped** for now.
 - **C1 Done.** `app.ts` keeps the view switching, navigation, queue and state restore. The rest moved to `login-view.ts`, `browser-view.ts`, `player-bar.ts` (`PlayerBar`, including seeking and notices), `player-state.ts` (storage) and `dom.ts`. No behavior change intended. The tests only changed the import of `fmtTime`. `frontend/README.md` lists the new files.
 - **Second review (2026-12-12), all Open.** B9-B12, M9-M11, S8, S9, C7-C9 come from a code review of `frontend/src`, `deploy/` and the config files. Lint and typecheck passed at that point. Tests were not run. C4 and C5 were extended, see the table.
@@ -108,7 +108,7 @@ Last checked: 2026-12-10 against branch `fix-frontend`. Status values: Open, In 
 - **C8 Skipped** (decision). `build` and `deploy` do not run the tests.
 - **C9 Skipped** (decision).
 - **T2 Done.** Most of the planned tests came with the bug fixes, so T2 started from the coverage report (Chromium: 97.4 % of lines before, 99.5 % after, 91 % of branches). New: `player-state.test.ts` (damaged or wrongly typed saved data, clamping, unreadable and full storage, saving while loading), `dom.test.ts` (`el()` escapes text, `errorMessage()`), `player-bar.test.ts` (notice timer, a newer notice is not hidden by the older timer), and tests in `app.test.ts` (restore with blocked autoplay, restore of a missing file with and without autoplay, "Playback failed" notice, play/pause button), `player.test.ts` (recoveries are allowed again after progress) and `s3.test.ts` (credentials without expiry). A leak in `app.test.ts` is fixed: the events that `stop()` causes arrive after `localStorage.clear()`, and the app saved its state again into the next test or file. Found when the new `player-state.test.ts` failed in Firefox. Not covered on purpose: `environment.ts` (types only), and `AudioPlayer.resume()` re-arming the refresh timer after a refresh gave up, which needs a long fake-timer scenario. The remaining branch gaps are mostly the log text variants.
-- **Next:** nothing is planned. Open: S4 (postponed), S7 (in progress), and the manual checks listed with B2, B4, S1, S5 and M8.
+- **Next:** deploy the infrastructure, then verify S4 in the browser. S7 is postponed until the media bucket is added to the stack. The manual checks listed with B2, B4, S1, S5 and M8 remain.
 
 ## Order of work
 
@@ -224,7 +224,9 @@ Last checked: 2026-12-10 against branch `fix-frontend`. Status values: Open, In 
 - Check that the old frontend still works for enrolled users.
 
 ### S7: CORS allows any origin
+- Postponed until the stack creates and owns the media bucket.
 - Update the README CORS examples to list your domain and `http://localhost:5173`, then apply it to the media bucket manually.
+- Once the bucket is stack-owned, replace the manual setup with `bucket.addCorsRule(...)`.
 - Keep the old frontend's local development origin if you still use it.
 - **Done when:** listing and playback work from both origins.
 

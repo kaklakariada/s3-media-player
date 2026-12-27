@@ -20,7 +20,8 @@ export class InfrastructureStack extends Stack {
     new StaticContentConstruct(this, 'StaticContent', {
       domain: props.domain,
       hostedZoneName: props.hostedZoneName,
-      sslCertificateArn: props.sslCertificateArn
+      sslCertificateArn: props.sslCertificateArn,
+      mediaBucket: props.mediaBucket
     });
 
     const auth = new CognitoAuthConstruct(this, 'Auth', {
