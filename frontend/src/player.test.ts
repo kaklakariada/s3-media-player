@@ -71,6 +71,16 @@ describe('AudioPlayer', () => {
         expect(player.currentTime).toBeCloseTo(1, 1);
     });
 
+    it('publishes the current track title and clears it when stopped', async () => {
+        await player.restore(KEY, 0, false);
+
+        expect(navigator.mediaSession.metadata?.title).toBe('track.mp3');
+
+        player.stop();
+
+        expect(navigator.mediaSession.metadata).toBeNull();
+    });
+
     it('reports whether a restore was replaced by another load', async () => {
         let release!: () => void;
         const presign = s3.presign;
