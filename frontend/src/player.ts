@@ -28,6 +28,12 @@ const MAX_ERROR_RECOVERIES = 2;
 /** Playback this far past a recovery counts as working again. */
 const RECOVERY_PROOF_SECONDS = 5;
 
+/** Where and how playback continues after the URL was replaced. */
+interface ResumePoint {
+    seconds: number;
+    playing: boolean;
+}
+
 /**
  * Wraps an HTMLAudioElement and adds:
  *  - async play-by-S3-key (fetches presigned URL automatically)
@@ -268,16 +274,19 @@ export class AudioPlayer {
         log.info(`Will refresh the URL for ${this.currentKey} at ${clockTime(Date.now() + msUntilRefresh)} (in ${describeDuration(msUntilRefresh)})`);
     }
 
-    /** `reason` is for the log: why a new URL is needed. */
-    private async refreshUrl(reason: string): Promise<void> {
+    /**
+     * `reason` is for the log: why a new URL is needed. `previous` is for
+     * retries after a URL that failed to load, which resets the position and
+     * pauses the audio element: where that attempt wanted to continue.
+     */
+    private async refreshUrl(reason: string, previous?: ResumePoint): Promise<void> {
         this.refreshTimer = null;
         const key = this.currentKey;
         if (!key) return;
         const generation = this.startGeneration();
         this.loading = true;
 
-        const wasPlaying = this.isPlaying;
-        const savedTime = this.audio.currentTime;
+        const resumePoint = previous ?? { seconds: this.audio.currentTime, playing: this.isPlaying };
 
         try {
             const { url: newUrl, expiresAt } = await this.s3.presignUrl(key);
@@ -286,10 +295,12 @@ export class AudioPlayer {
 
             // Swap URL while preserving playback position.
             // The browser will briefly buffer before resuming.
-            await this.loadUrl(newUrl, expiresAt, savedTime, wasPlaying, generation);
+            await this.loadUrl(newUrl, expiresAt, resumePoint.seconds, resumePoint.playing, generation);
         } catch (err) {
             if (generation !== this.generation) return;
-            this.loading = false;
+            // If the new URL failed to load, the position is lost and must not be saved
+            const positionLost = this.audio.readyState === HTMLMediaElement.HAVE_NOTHING;
+            this.loading = positionLost;
             this.refreshFailures++;
             const problem = err instanceof Error ? err.message : String(err);
             if (err instanceof SessionExpiredError) {
@@ -301,7 +312,7 @@ export class AudioPlayer {
             } else {
                 const retry = `retry ${this.refreshFailures} of ${MAX_REFRESH_FAILURES - 1}`;
                 log.warn(`Refreshing the URL for ${key} failed (${problem}), ${retry} in ${describeDuration(REFRESH_RETRY_DELAY_MS)}`);
-                this.refreshTimer = setTimeout(() => void this.refreshUrl(retry), REFRESH_RETRY_DELAY_MS);
+                this.refreshTimer = setTimeout(() => void this.refreshUrl(retry, positionLost ? resumePoint : undefined), REFRESH_RETRY_DELAY_MS);
             }
         }
     }
