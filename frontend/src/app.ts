@@ -87,6 +87,8 @@ export class App {
         };
         this.player.onEnded = () => this.playNext();
         this.player.onSessionExpired = () => this.expireSession();
+        this.player.onPrevious = () => this.playPrev();
+        this.player.onNext = () => this.playNext();
         this.player.onError = (err) => {
             console.error('[App] Playback failed', err);
             this.playerBar.showNotice(`Playback failed: ${errorMessage(err)}`);

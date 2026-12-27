@@ -1,5 +1,6 @@
 import { SessionExpiredError } from './auth';
 import { clockTime, createLog, describeDuration } from './log';
+import { MediaSessionController } from './media-session';
 import { S3Browser } from './s3';
 
 /** How long to wait for the audio element to load a track. */
@@ -62,6 +63,16 @@ export class AudioPlayer {
     private errorRecoveries = 0;
     private refreshFailures = 0;
     private recoveryPosition = 0;
+    private readonly mediaSession = new MediaSessionController({
+        onPlay: () => {
+            if (!this.currentKey) return;
+            void this.resume().catch((err: unknown) => this.onError?.(toError(err)));
+        },
+        onPause: () => this.pause(),
+        onPrevious: () => this.onPrevious?.(),
+        onNext: () => this.onNext?.(),
+        onSeek: (seconds) => this.seekToSeconds(seconds),
+    });
 
     // Callbacks wired by the UI layer
     onStateChange: (() => void) | null = null;
@@ -71,22 +82,35 @@ export class AudioPlayer {
     onError: ((error: Error) => void) | null = null;
     /** The session has expired, so no new URL can be signed. The user has to sign in again. */
     onSessionExpired: (() => void) | null = null;
+    /** System media controls. */
+    onPrevious: (() => void) | null = null;
+    onNext: (() => void) | null = null;
 
     constructor(private readonly s3: S3Browser) {
         this.audio.preload = 'metadata';
-        this.audio.addEventListener('ended', () => this.onEnded?.());
+        this.audio.addEventListener('ended', () => {
+            this.mediaSession.setPlaybackState(this.isPlaying);
+            this.onEnded?.();
+        });
         this.audio.addEventListener('timeupdate', () => {
             if (this.errorRecoveries > 0 && this.audio.currentTime > this.recoveryPosition + RECOVERY_PROOF_SECONDS) {
                 this.errorRecoveries = 0;
             }
+            this.updateMediaSessionPosition();
             this.onTimeUpdate?.();
         });
         // Loading another source resets the position and the duration, which is not always
         // reported by a timeupdate event
         this.audio.addEventListener('emptied', () => this.onTimeUpdate?.());
         this.audio.addEventListener('error', () => this.recoverFromError());
-        this.audio.addEventListener('play', () => this.onStateChange?.());
-        this.audio.addEventListener('pause', () => this.onStateChange?.());
+        this.audio.addEventListener('play', () => {
+            this.mediaSession.setPlaybackState(this.isPlaying);
+            this.onStateChange?.();
+        });
+        this.audio.addEventListener('pause', () => {
+            this.mediaSession.setPlaybackState(this.isPlaying);
+            this.onStateChange?.();
+        });
     }
 
     /** Loads and starts playing the S3 object at `key`. */
@@ -124,13 +148,14 @@ export class AudioPlayer {
         this.audio.load();
         this.currentKey = null;
         this.urlExpiresAt = 0;
+        this.mediaSession.clear();
         this.onStateChange?.();
     }
 
     seekToPct(pct: number): void {
         const d = this.audio.duration;
         if (Number.isFinite(d) && d > 0) {
-            this.audio.currentTime = d * pct;
+            this.seekToSeconds(d * pct);
         }
     }
 
@@ -187,6 +212,8 @@ export class AudioPlayer {
         const generation = this.startGeneration();
         this.loading = true;
         this.currentKey = key;
+        this.mediaSession.setTrack(key);
+        this.mediaSession.setPlaybackState(this.isPlaying);
         this.errorRecoveries = 0;
         this.refreshFailures = 0;
 
@@ -230,6 +257,7 @@ export class AudioPlayer {
         this.loading = false;
         this.refreshFailures = 0;
         this.scheduleRefresh();
+        this.updateMediaSessionPosition();
         this.onStateChange?.();
         return true;
     }
@@ -306,6 +334,17 @@ export class AudioPlayer {
         }
     }
 
+    private updateMediaSessionPosition(): void {
+        this.mediaSession.setPosition(this.duration, this.audio.currentTime, this.audio.playbackRate);
+    }
+
+    private seekToSeconds(seconds: number): void {
+        const duration = this.audio.duration;
+        if (!Number.isFinite(seconds) || !Number.isFinite(duration) || duration <= 0) return;
+        this.audio.currentTime = Math.min(duration, Math.max(0, seconds));
+        this.updateMediaSessionPosition();
+    }
+
     /**
      * Replaces the URL after a playback error, e.g. when the URL has expired
      * early, and continues at the same position. Gives up after
@@ -344,4 +383,8 @@ function logSignedUrl(key: string, expiresAt: number, reason: string): void {
 
 function clampVolume(level: number): number {
     return Math.min(1, Math.max(0, level));
+}
+
+function toError(error: unknown): Error {
+    return error instanceof Error ? error : new Error(String(error));
 }
